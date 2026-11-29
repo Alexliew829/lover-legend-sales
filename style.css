@@ -3000,13 +3000,21 @@ body{overflow-x:hidden;}
 /* V46.0: while a cloud write is in flight, bottom navigation cannot switch pages. */
 .sales-mutation-lock-v450 .bottom-nav,.turnover-write-lock-v457 .bottom-nav{pointer-events:none;opacity:.62}
 
-/* V56.5: prevent fixed bottom navigation from floating above mobile software keyboards. */
+/* V56.6: prevent fixed bottom navigation from floating above mobile software keyboards. */
 @media (max-width:760px){
   html.keyboard-open-v560 .bottom-nav{display:none!important}
   html.keyboard-open-v560 .sales-draft-return-v429{display:none!important}
 }
 
 
-/* V56.5 Fair average indicators */
+/* V56.6 Fair average indicators */
 .fair-ranking-average-v561{font-weight:900}
 .fair-session-average-v562{box-sizing:border-box}
+
+/* V56.6 Fair cloud location registration: secondary control beside the label. */
+.fair-location-label-tools-v566{display:flex;align-items:center;gap:7px;min-width:0}
+.fair-location-label-tools-v566 label{margin:0}
+.fair-add-location-btn-v566{appearance:none;border:1px solid #19883b;background:#fff;color:#167a34;border-radius:8px;padding:3px 7px;font-size:.72rem;font-weight:800;line-height:1.15;min-height:24px;box-shadow:none;white-space:nowrap;cursor:pointer}
+.fair-add-location-btn-v566:hover{background:#f1fbf4}
+.fair-add-location-btn-v566:disabled{opacity:.58;cursor:default}
+@media(max-width:600px){.fair-location-label-tools-v566{gap:5px}.fair-add-location-btn-v566{font-size:.68rem;padding:2px 6px;min-height:22px;border-radius:7px}}

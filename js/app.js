@@ -1395,6 +1395,48 @@ async function saveDailySales(){
     setDailyTurnoverSaveButtonV382('idle');setTurnoverWriteStateV382('daily',false);
   }
 }
+function nextUiPaintV566(){
+  return new Promise(resolve=>{
+    if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>requestAnimationFrame(resolve));
+    else setTimeout(resolve,32);
+  });
+}
+async function addFairLocationOnlyV566(){
+  if(!ensureWritableSelection())return false;
+  const input=document.getElementById('fairLocation');
+  const btn=document.getElementById('fairAddLocationBtnV566');
+  const location=canonicalLocation(String(input?.value||'').trim());
+  const start=String(document.getElementById('fairStart')?.value||todayISO());
+  if(!location){alert('请先输入 Fair 地点');input?.focus();return false}
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(start)){alert('请先选择日期');return false}
+  if(btn){btn.disabled=true;btn.textContent='新增中…'}
+  setSync('地点保存中');
+  await nextUiPaintV566();
+  try{
+    // Reuse Fair Session cloud metadata. This creates no turnover row and therefore
+    // never pollutes sales/profit/commission calculations with a fake 0.1 amount.
+    await saveFairSessionToSheetV281(location,start,start);
+    saveLocalFairSessionV320(location,start,start,new Date().toISOString());
+    saveFairLocation(location);
+    fairSessionDraftDirtyV282=false;
+    if(input)input.value=location;
+    setDateControl('fairEnd',start);
+    updateFairPageMode();
+    syncFairInputs();
+    await refreshFairSessionsV281();
+    renderFairLocationOptions();
+    setSync('地点已新增',true);
+    if(btn){btn.textContent='✓ 已新增';setTimeout(()=>{btn.disabled=false;btn.textContent='+ 新增'},1200)}
+    return true;
+  }catch(e){
+    setSync('地点新增失败',false,true);
+    if(btn){btn.disabled=false;btn.textContent='+ 新增'}
+    alert('Fair 地点新增失败：'+(e?.message||e));
+    return false;
+  }
+}
+window.addFairLocationOnlyV566=addFairLocationOnlyV566;
+
 function saveFairSession(){
   const location=canonicalLocation(document.getElementById("fairLocation").value.trim());
   const start=document.getElementById("fairStart").value;
@@ -1584,7 +1626,7 @@ async function saveFairSales(){const fairLocationValue=String(document.getElemen
   }
 }
 const ACTIVE_MONTH_STORAGE_KEY="lover_sales_active_month_v82";
-let systemState={currentMonth:monthISO(),closedMonths:[],closedYears:[],commissionSnapshots:{},dataVersion:"5650",restoreGeneration:0};
+let systemState={currentMonth:monthISO(),closedMonths:[],closedYears:[],commissionSnapshots:{},dataVersion:"5660",restoreGeneration:0};
 function saveActiveMonth(month){if(/^\d{4}-\d{2}$/.test(String(month||"")))localStorage.setItem(ACTIVE_MONTH_STORAGE_KEY,String(month))}
 function ensureWritableSelection(){return true}
 function updateReadOnlyMode(){
@@ -1601,7 +1643,7 @@ function sanitizeClosedMonthsClientV197(months,currentMonth){
   return [...new Set((Array.isArray(months)?months:[]).map(m=>String(m||"")).filter(m=>/^\d{4}-\d{2}$/.test(m)))]
     .filter(m=>m<current||(m===current&&isCurrentLastDay)).sort();
 }
-function applySystemState(state){if(state){systemState.currentMonth=state.currentMonth||monthISO();systemState.closedMonths=sanitizeClosedMonthsClientV197(state.closedMonths,systemState.currentMonth);systemState.closedYears=Array.isArray(state.closedYears)?state.closedYears.map(String):[];systemState.commissionSnapshots=state.commissionSnapshots||{};systemState.dataVersion=state.dataVersion||"5650";systemState.restoreGeneration=Math.max(0,Number(state.restoreGeneration||0));if(typeof applyRestoreGenerationV347==='function')applyRestoreGenerationV347(systemState.restoreGeneration)}updateReadOnlyMode()}
+function applySystemState(state){if(state){systemState.currentMonth=state.currentMonth||monthISO();systemState.closedMonths=sanitizeClosedMonthsClientV197(state.closedMonths,systemState.currentMonth);systemState.closedYears=Array.isArray(state.closedYears)?state.closedYears.map(String):[];systemState.commissionSnapshots=state.commissionSnapshots||{};systemState.dataVersion=state.dataVersion||"5660";systemState.restoreGeneration=Math.max(0,Number(state.restoreGeneration||0));if(typeof applyRestoreGenerationV347==='function')applyRestoreGenerationV347(systemState.restoreGeneration)}updateReadOnlyMode()}
 async function monthClose(){
   const m=selectedMonth();
   if(m!==systemState.currentMonth){alert("只能结算系统当前月份："+systemState.currentMonth);return}
@@ -2474,7 +2516,7 @@ function performanceBandV536(value,best){
   const v=Number(value||0),b=Number(best||0);
   if(b<=0)return {cls:'perf-mid-v536',text:'🟡 普通'};
   const ratio=v/b;
-  // V56.5: Fair status uses 60% / 30% of the best average-daily turnover.
+  // V56.6: Fair status uses 60% / 30% of the best average-daily turnover.
   if(ratio>=0.60)return {cls:'perf-good-v536',text:'🟢 好'};
   if(ratio>=0.30)return {cls:'perf-mid-v536',text:'🟡 普通'};
   return {cls:'perf-low-v536',text:'🔴 差'};
@@ -3494,7 +3536,7 @@ function fairMonthlyTotalForProductCardV220(){
 function productLinkDefaultCommissionRateV211(type){
   const kind=String(type||"").toLowerCase();
   if(kind==="daily")return 0;
-  // V56.5: commission is captured once when a NEW card is created.
+  // V56.6: commission is captured once when a NEW card is created.
   // Existing cards (including drafts) keep their saved commissionRate forever.
   if(kind==="live"){
     const ctx=productLinkContextV206("live");
@@ -4006,7 +4048,7 @@ function applyConfirmedCardReadOnlyV405(card){
   const locked=salesCardIsConfirmedV322(card);
   card.classList.toggle('sales-card-confirmed-readonly-v405',locked);
   card.querySelectorAll('input,select,textarea').forEach(el=>{el.disabled=locked;el.setAttribute('aria-readonly',locked?'true':'false')});
-  // V56.5: confirmed cards stay permanently locked, but the confirmation action
+  // V56.6: confirmed cards stay permanently locked, but the confirmation action
   // remains visible as an explicit status on both desktop and mobile.
   card.querySelectorAll('.sales-card-add-product-v239,.product-subitem-remove-v239,.product-link-search-close,.product-link-remove-bottom,.sales-card-draft-btn-v405').forEach(btn=>{btn.hidden=locked;btn.disabled=locked});
   const confirmBtn=card.querySelector('.sales-card-confirm-btn-v405');
@@ -4061,7 +4103,7 @@ async function saveSingleSalesCardV405(type,txnId,mode,button){
   SALES_TARGET_TXN_V405=String(txnId||'');
   card.dataset.operationV522=mode;
   refreshSingleCardActionsV405(card);
-  // V56.5: mobile browsers may defer painting button text while the same tap
+  // V56.6: mobile browsers may defer painting button text while the same tap
   // immediately enters the confirmation workflow. Yield one visual frame so
   // both desktop and mobile visibly show "确认中…" before cloud work begins.
   if(mode==='confirm')await new Promise(resolve=>{
@@ -5777,7 +5819,7 @@ function renderBackupRestoreStatusV234(state=getBackupRestoreStateV234()){
 function getBackupPayload(){
   return{
     system:"Lover Legend Sales System",
-    version:"5650",
+    version:"5660",
     createdAt:new Date().toISOString(),
     rows:dedupeRows(rows),
     commissionSettings:getCommissionSettings(),
@@ -5821,7 +5863,7 @@ async function backupAllData(){
     payload.backupIncludes={sales:true,fair:true,live:true,commission:true,closedMonths:true,commissionSnapshots:true,productLinks:true,salesChangeLogs:true,fairSessions:true,profitData:true,remarks:true,averageCost:true,minimumPrice:true,deliveryAndExtraFees:true,turnoverEntries:true};
     setBackupRestoreStateV234({type:"backup",status:"running",message:"正在生成 Backup 文件..."});
     const stamp=new Date().toISOString().replace(/[:T]/g,"-").slice(0,19);
-    const runtimeVersionV531=String(document.querySelector('.brand-title small')?.textContent||'V56.5').trim().replace(/[^A-Za-z0-9._-]/g,'_');
+    const runtimeVersionV531=String(document.querySelector('.brand-title small')?.textContent||'V56.6').trim().replace(/[^A-Za-z0-9._-]/g,'_');
     downloadFile(`Lover_Legend_Sales_${runtimeVersionV531}_Backup_${stamp}.json`,JSON.stringify(payload,null,2),"application/json;charset=utf-8");
     setBackupRestoreStateV234({type:"backup",status:"success",message:`Backup 完成：营业记录 ${payload.rows.length} 笔，销售卡 ${payload.productLinks.length} 笔，新增/修改历史 ${payload.salesChangeLogs.length} 笔。`});
     setSystemStoredAtV442(SYSTEM_BACKUP_AT_KEY_V442);
@@ -9071,6 +9113,12 @@ async function fastSyncVisibleTurnoverContextV516(){
   return{ok:true,type,date:ctx.date,location:ctx.location,amount,updated:Math.abs(previous-amount)>0.005};
 }
 window.fastSyncVisibleTurnoverContextV516=fastSyncVisibleTurnoverContextV516;
+function turnoverActionStatusV566(notificationMeta={},phase='start'){
+  const action=String(notificationMeta?.action||'');
+  if(action==='modified_entry')return phase==='done'?'已修改':'修改中';
+  if(action==='deleted_entry')return phase==='done'?'已删除':'删除中';
+  return phase==='done'?'已保存':'保存中';
+}
 async function saveTurnoverTotalV376(type,total,notificationMeta={},turnoverEntries=null){
   if(type==='daily'){
     if(!ensureWritableSelection())return null;
@@ -9080,13 +9128,15 @@ async function saveTurnoverTotalV376(type,total,notificationMeta={},turnoverEntr
     const turnoverMutation={action:String(notificationMeta?.action||''),amount:Number(notificationMeta?.amount||0),oldAmount:Number(notificationMeta?.oldAmount||0),newAmount:Number(notificationMeta?.newAmount||0),entryId:String(notificationMeta?.entryId||'')};
     const localRow={type:'daily',date:ctx.date,company,location:'',amount:total,updatedAt:now,clientUpdatedAt:now,...mutation,baseCloudUpdatedAt:String(previous?.updatedAt||''),turnoverMutation};
     const deletingTurnover=String(notificationMeta?.action||'')==='deleted_entry';
-    addPendingRow(localRow);if(typeof markLocalRowMutation==='function')markLocalRowMutation(localRow);setSync(deletingTurnover?'Sales · 营业额 删除中':'Sales · 新增营业额 保存中');
+    const actionStartV566=turnoverActionStatusV566(notificationMeta,'start'),actionDoneV566=turnoverActionStatusV566(notificationMeta,'done');
+    addPendingRow(localRow);if(typeof markLocalRowMutation==='function')markLocalRowMutation(localRow);setSync(actionStartV566);
+    await nextUiPaintV566();
     try{
       const saved=await awaitTurnoverWriteOrVerifyV516(saveDailyToSheet(ctx.date,company,total,now,mutation.clientDeviceId||'',Number(mutation.clientSequence||0),localRow.baseCloudUpdatedAt,true,getLocalRestoreGenerationV347(),notificationMeta,turnoverEntries),localRow,turnoverEntries,notificationMeta);
       if(saved&&Number(saved.amount)>0)upsertLocalRow(saved);else if(total<=0)rows=rows.filter(r=>syncKey(r)!==syncKey(localRow));else upsertLocalRow(localRow);
       const ackEntries=normalizeTurnoverEntriesClientV376(saved?.turnoverEntriesRecord?.entries||turnoverEntries||[]);
-      clearPendingRowIfVersionV343(localRow);saveLocalDataCache();renderAll();setSync(deletingTurnover?`${ctx.location} 营业额删除成功`:`${ctx.location} Sales 已同步`,true);return{ok:true,entries:ackEntries,amount:Number(saved?.amount||total)};
-    }catch(e){const confirmed=await confirmTurnoverCloudAfterTimeoutV395(localRow,turnoverEntries,notificationMeta);if(confirmed){setSync(deletingTurnover?`${ctx.location} 营业额删除成功`:`${ctx.location} 营业额已同步`,true);return{ok:true,entries:normalizeTurnoverEntriesClientV376(confirmed.entries||turnoverEntries||[]),amount:Number(confirmed.amount||total)}}setPendingRetrySyncStatus();alert(`${ctx.location} 营业额${deletingTurnover?'删除':'保存'}失败：${e.message||e}`);return null}
+      clearPendingRowIfVersionV343(localRow);saveLocalDataCache();renderAll();setSync(actionDoneV566,true);return{ok:true,entries:ackEntries,amount:Number(saved?.amount||total)};
+    }catch(e){const confirmed=await confirmTurnoverCloudAfterTimeoutV395(localRow,turnoverEntries,notificationMeta);if(confirmed){setSync(actionDoneV566,true);return{ok:true,entries:normalizeTurnoverEntriesClientV376(confirmed.entries||turnoverEntries||[]),amount:Number(confirmed.amount||total)}}setPendingRetrySyncStatus();alert(`${ctx.location} 营业额${actionStartV566.replace('中','')}失败：${e.message||e}`);return null}
   }
   if(!ensureWritableSelection())return null;const isLive=type==='live',ctx=turnoverContextV376(type),dateEl=document.getElementById(isLive?'liveDate':'fairStart'),entityEl=document.getElementById(isLive?'liveHost':'fairLocation'),hidden=document.getElementById(isLive?'liveSales':'fairSales');
   if(!ctx.location){alert(isLive?'请输入主播名字':'请输入 Fair 地点');return null}if(!ctx.date){alert('请选择日期');return null}
@@ -9096,7 +9146,9 @@ async function saveTurnoverTotalV376(type,total,notificationMeta={},turnoverEntr
   const turnoverMutation={action:String(notificationMeta?.action||''),amount:Number(notificationMeta?.amount||0),oldAmount:Number(notificationMeta?.oldAmount||0),newAmount:Number(notificationMeta?.newAmount||0),entryId:String(notificationMeta?.entryId||'')};
   const localRow={type,date:ctx.date,company:type,location:entity,amount:total,updatedAt:now,clientUpdatedAt:now,...mutation,baseCloudUpdatedAt:String(previous?.updatedAt||''),turnoverMutation};
   const deletingTurnover=String(notificationMeta?.action||'')==='deleted_entry';
-  addPendingRow(localRow);if(typeof markLocalRowMutation==='function')markLocalRowMutation(localRow);setSync(deletingTurnover?`${isLive?'Live':'Fair'} · 营业额 删除中`:`${isLive?'Live':'Fair'} · 新增营业额 保存中`);
+  const actionStartV566=turnoverActionStatusV566(notificationMeta,'start'),actionDoneV566=turnoverActionStatusV566(notificationMeta,'done');
+  addPendingRow(localRow);if(typeof markLocalRowMutation==='function')markLocalRowMutation(localRow);setSync(actionStartV566);
+  await nextUiPaintV566();
   try{
     let saved=null;
     const writePromiseV516=isLive
@@ -9105,14 +9157,14 @@ async function saveTurnoverTotalV376(type,total,notificationMeta={},turnoverEntr
     saved=await awaitTurnoverWriteOrVerifyV516(writePromiseV516,localRow,turnoverEntries,notificationMeta);
     if(saved&&Number(saved.amount)>0)upsertLocalRow(saved);else if(total<=0)rows=rows.filter(r=>syncKey(r)!==syncKey(localRow));else upsertLocalRow({...localRow,amount:total});
     const ackEntries=normalizeTurnoverEntriesClientV376(saved?.turnoverEntriesRecord?.entries||turnoverEntries||[]);
-    clearPendingRowIfVersionV343(localRow);saveLocalDataCache();renderAll();setSync(deletingTurnover?`${isLive?'Live':'Fair'} 营业额删除成功`:`${isLive?'Live':'Fair'} 营业额已同步`,true);return{ok:true,entries:ackEntries,amount:Number(saved?.amount||total)};
+    clearPendingRowIfVersionV343(localRow);saveLocalDataCache();renderAll();setSync(actionDoneV566,true);return{ok:true,entries:ackEntries,amount:Number(saved?.amount||total)};
   }catch(e){
     // V39.9: a browser timeout is not proof that the write failed. Read the
     // authoritative month first. If the exact requested total is already there,
     // acknowledge it locally and NEVER ask the user to save the same entry again.
     const confirmed=await confirmTurnoverCloudAfterTimeoutV395(localRow,turnoverEntries,notificationMeta);
-    if(confirmed){setSync(deletingTurnover?`${isLive?'Live':'Fair'} 营业额删除成功`:`${isLive?'Live':'Fair'} 营业额已同步`,true);return{ok:true,entries:normalizeTurnoverEntriesClientV376(confirmed.entries||turnoverEntries||[]),amount:Number(confirmed.amount||total)}}
-    setPendingRetrySyncStatus();alert(`${isLive?'Live':'Fair'} 营业额${deletingTurnover?'删除':'保存'}失败：${e.message||e}`);return null
+    if(confirmed){setSync(actionDoneV566,true);return{ok:true,entries:normalizeTurnoverEntriesClientV376(confirmed.entries||turnoverEntries||[]),amount:Number(confirmed.amount||total)}}
+    setPendingRetrySyncStatus();alert(`${isLive?'Live':'Fair'} 营业额${actionStartV566.replace('中','')}失败：${e.message||e}`);return null
   }
 }
 async function commitTurnoverEntriesV376(type,entries,actionText,notificationMeta={}){
@@ -9159,8 +9211,13 @@ function turnoverSaveButtonV382(type){return document.getElementById(type==='dai
 function setTurnoverSaveButtonV382(type,state){
   const btn=turnoverSaveButtonV382(type);if(!btn)return;
   if(!btn.dataset.idleText)btn.dataset.idleText=btn.textContent;
-  if(state==='saving'){btn.disabled=true;btn.textContent='储存进行中…';return}
-  if(state==='saved'){btn.disabled=true;btn.textContent='✓ 已储存';setTimeout(()=>{btn.disabled=false;btn.textContent=btn.dataset.idleText||'储存'},1200);return}
+  const done=(text)=>{btn.disabled=true;btn.textContent=text;setTimeout(()=>{btn.disabled=false;btn.textContent=btn.dataset.idleText||'储存'},1200)};
+  if(state==='saving'){btn.disabled=true;btn.textContent='保存中…';return}
+  if(state==='editing'){btn.disabled=true;btn.textContent='修改中…';return}
+  if(state==='deleting'){btn.disabled=true;btn.textContent='删除中…';return}
+  if(state==='saved'){done('✓ 已保存');return}
+  if(state==='edited'){done('✓ 已修改');return}
+  if(state==='deleted'){done('✓ 已删除');return}
   btn.disabled=false;btn.textContent=btn.dataset.idleText||'储存';
 }
 async function addTurnoverEntryV376(type){
@@ -9192,6 +9249,7 @@ async function addTurnoverEntryV376(type){
   const ids2=turnoverIdsV376(type),totalEl=document.getElementById(ids2.total),hidden=document.getElementById(ids2.hidden),optimisticTotal=entriesSumV376(entries);
   if(totalEl)totalEl.textContent=formatAmount(optimisticTotal);if(hidden)hidden.value=formatAmount(optimisticTotal);
   setTurnoverSaveButtonV382(type,'saving');
+  await nextUiPaintV566();
   const targetEntry=entries[entries.length-1]||null;
   const ok=await commitTurnoverEntriesV376(type,entries,retrySameTimedOutEntry?'重试':'新增',{action:retrySameTimedOutEntry?'retried_entry':'added_entry',amount:value,entryId:String(targetEntry?.id||'')});
   if(ok&&input){input.value='';clearTurnoverNewDraftV376(type);input.focus();setTurnoverSaveButtonV382(type,'saved')}else setTurnoverSaveButtonV382(type,'idle');
@@ -9202,13 +9260,13 @@ async function editTurnoverEntryV376(type,id){
   if(turnoverDetailPendingV488(type)){scheduleTurnoverDetailRepairV486(type);setSync('营业额明细同步中，请稍候…',true);return false}
   const entries=proposedEntriesV376(type),index=entries.findIndex(x=>x.id===id);if(index<0)return;const old=Number(entries[index].amount||0),raw=prompt(`修改这笔营业额\n\n原金额 RM${formatAmount(old)}`,formatAmount(old));if(raw===null)return;const next=Math.round(toAmount(raw)*100)/100;if(!Number.isFinite(next)||next<0){alert('请输入有效营业额');return}if(Math.abs(next-old)<=0.005)return;
   const before=entriesSumV376(entries),after=Math.round((before-old+next)*100)/100;if(!confirm(`确认把 RM${formatAmount(old)} 修改为 RM${formatAmount(next)}？\n\n营业额总数：RM${formatAmount(before)} → RM${formatAmount(after)}`))return;
-  entries[index]={...entries[index],amount:next,updatedAt:new Date().toISOString()};setTurnoverSaveButtonV382(type,'saving');const ok=await commitTurnoverEntriesV376(type,entries,'修改',{action:'modified_entry',oldAmount:old,newAmount:next,entryId:String(id||'')});if(ok)setTurnoverSaveButtonV382(type,'saved');else setTurnoverSaveButtonV382(type,'idle');
+  entries[index]={...entries[index],amount:next,updatedAt:new Date().toISOString()};setTurnoverSaveButtonV382(type,'editing');await nextUiPaintV566();const ok=await commitTurnoverEntriesV376(type,entries,'修改',{action:'modified_entry',oldAmount:old,newAmount:next,entryId:String(id||'')});if(ok)setTurnoverSaveButtonV382(type,'edited');else setTurnoverSaveButtonV382(type,'idle');
 }
 async function deleteTurnoverEntryV376(type,id){
   if(turnoverWriteStateV382[type])return false;
   if(turnoverDetailPendingV488(type)){scheduleTurnoverDetailRepairV486(type);setSync('营业额明细同步中，请稍候…',true);return false}
   const entries=proposedEntriesV376(type),index=entries.findIndex(x=>x.id===id);if(index<0)return;const old=Number(entries[index].amount||0),before=entriesSumV376(entries),after=Math.round((before-old)*100)/100;if(!confirm(`确认删除这笔 RM${formatAmount(old)} 营业额？\n\n营业额总数：RM${formatAmount(before)} → RM${formatAmount(after)}\n\n删除后才会保存。`))return;
-  entries.splice(index,1);setTurnoverSaveButtonV382(type,'deleting');const ok=await commitTurnoverEntriesV376(type,entries,'删除',{action:'deleted_entry',oldAmount:old,entryId:String(id||'')});if(ok)setTurnoverSaveButtonV382(type,'deleted');else setTurnoverSaveButtonV382(type,'idle');
+  entries.splice(index,1);setTurnoverSaveButtonV382(type,'deleting');await nextUiPaintV566();const ok=await commitTurnoverEntriesV376(type,entries,'删除',{action:'deleted_entry',oldAmount:old,entryId:String(id||'')});if(ok)setTurnoverSaveButtonV382(type,'deleted');else setTurnoverSaveButtonV382(type,'idle');
 }
 window.editTurnoverEntryV376=editTurnoverEntryV376;window.deleteTurnoverEntryV376=deleteTurnoverEntryV376;
 
@@ -9603,12 +9661,12 @@ async function runSystemHealthCheckV442(userTriggered=false){
     if(/^\d{4}$/.test(year))loadYearInBackground(year).catch(()=>{});
   }
   try{
-    const data=await jsonp({action:'healthV443',clientVersion:'5650'},{timeoutMs:15000});
+    const data=await jsonp({action:'healthV443',clientVersion:'5660'},{timeoutMs:15000});
     if(!data?.ok)throw new Error(data?.message||'系统检查失败');
     const issues=[];
-    if(String(data.apiVersion||'')!=='5650')issues.push(`Frontend / API 版本不一致（Frontend 5650 / API ${data.apiVersion||'未知'}）`);
+    if(String(data.apiVersion||'')!=='5660')issues.push(`Frontend / API 版本不一致（Frontend 5660 / API ${data.apiVersion||'未知'}）`);
     (Array.isArray(data.issues)?data.issues:[]).forEach(x=>issues.push(String(x)));
-    const severe=Boolean(data.severe)||!data.sheetConnected||String(data.apiVersion||'')!=='5650';
+    const severe=Boolean(data.severe)||!data.sheetConnected||String(data.apiVersion||'')!=='5660';
     systemHealthStateV442={level:severe?'error':issues.length?'warning':'normal',issues,checked:true,data,expanded:false};
     renderSystemInformationV442(data);renderSystemHealthV442();
   }catch(e){

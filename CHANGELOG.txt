@@ -1,4 +1,9 @@
-V56.5
+V56.6
+- Sales / Fair / Live 营业额状态统一：保存中→已保存、修改中→已修改、删除中→已删除；手机与电脑共用同一状态源并在云端操作前先完成 UI repaint。
+- Fair 地点新增独立小按钮：只保存 Fair Session 地点资料，不产生营业额；新地点可跨设备读取，不再需要用 RM0.10 假营业额建立地点。
+- +新增 按钮刻意缩小为次要操作，避免抢过「地点」标题视觉。
+
+V56.6
 - New Fair Sales Cards capture the latest Fair commission setting at card creation time.
 - New Live Sales Cards capture the latest commission by selected host and date; special-date commission rules still take priority.
 - Existing Sales Cards, including unsaved/saved drafts and confirmed cards, never auto-change commission when settings change.

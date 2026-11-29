@@ -896,6 +896,14 @@ function syncStatusNodesV457(){
 function compactContextSyncTextV555(value,state){
   const raw=String(value||'');
   if(/草稿/.test(raw)&&/(待同步|同步中|安全保存)/.test(raw))return '🔴 草稿待同步';
+  if(/地点保存中/.test(raw))return '🟡 地点保存中';
+  if(/地点已新增/.test(raw))return '🟢 地点已新增';
+  if(/修改中/.test(raw))return '🟡 修改中';
+  if(/已修改/.test(raw))return '🟢 已修改';
+  if(/删除中/.test(raw))return '🟡 删除中';
+  if(/已删除/.test(raw))return '🟢 已删除';
+  if(/保存中|储存中/.test(raw))return '🟡 保存中';
+  if(/已保存|已储存/.test(raw))return '🟢 已保存';
   if(state==='error')return '🔴 同步失败';
   if(state==='good')return '🟢 已同步';
   return '🟡 同步中';
