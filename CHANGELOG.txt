@@ -1,4 +1,8 @@
-V56.4
+V56.5
+- New Fair Sales Cards capture the latest Fair commission setting at card creation time.
+- New Live Sales Cards capture the latest commission by selected host and date; special-date commission rules still take priority.
+- Existing Sales Cards, including unsaved/saved drafts and confirmed cards, never auto-change commission when settings change.
+
 - Sales Card：电脑与手机点击确认后统一立即显示「确认中…」。
 - Sales Card：云端确认成功后保留禁用按钮「✅ 已确认」，不再隐藏确认状态。
 - 仅调整确认状态显示/repaint；确认 API、金额、利润、Inventory ACK、同步与永久锁定逻辑不变。
