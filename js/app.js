@@ -1415,15 +1415,19 @@ async function addFairLocationOnlyV566(){
   try{
     // Reuse Fair Session cloud metadata. This creates no turnover row and therefore
     // never pollutes sales/profit/commission calculations with a fake 0.1 amount.
-    await saveFairSessionToSheetV281(location,start,start);
-    saveLocalFairSessionV320(location,start,start,new Date().toISOString());
+    const result=await saveFairSessionToSheetV281(location,start,start);
+    const savedAt=String(result?.session?.updatedAt||new Date().toISOString());
+    saveLocalFairSessionV320(location,start,start,savedAt);
     saveFairLocation(location);
+    markFairCurrentLocationV532(location);
     fairSessionDraftDirtyV282=false;
     if(input)input.value=location;
     setDateControl('fairEnd',start);
     updateFairPageMode();
     syncFairInputs();
     await refreshFairSessionsV281();
+    markFairCurrentLocationV532(location);
+    restoreFairCurrentLocationV532({force:true});
     renderFairLocationOptions();
     setSync('地点已新增',true);
     if(btn){btn.textContent='✓ 已新增';setTimeout(()=>{btn.disabled=false;btn.textContent='+ 新增'},1200)}
@@ -1626,7 +1630,7 @@ async function saveFairSales(){const fairLocationValue=String(document.getElemen
   }
 }
 const ACTIVE_MONTH_STORAGE_KEY="lover_sales_active_month_v82";
-let systemState={currentMonth:monthISO(),closedMonths:[],closedYears:[],commissionSnapshots:{},dataVersion:"5660",restoreGeneration:0};
+let systemState={currentMonth:monthISO(),closedMonths:[],closedYears:[],commissionSnapshots:{},dataVersion:"5670",restoreGeneration:0};
 function saveActiveMonth(month){if(/^\d{4}-\d{2}$/.test(String(month||"")))localStorage.setItem(ACTIVE_MONTH_STORAGE_KEY,String(month))}
 function ensureWritableSelection(){return true}
 function updateReadOnlyMode(){
@@ -1643,7 +1647,7 @@ function sanitizeClosedMonthsClientV197(months,currentMonth){
   return [...new Set((Array.isArray(months)?months:[]).map(m=>String(m||"")).filter(m=>/^\d{4}-\d{2}$/.test(m)))]
     .filter(m=>m<current||(m===current&&isCurrentLastDay)).sort();
 }
-function applySystemState(state){if(state){systemState.currentMonth=state.currentMonth||monthISO();systemState.closedMonths=sanitizeClosedMonthsClientV197(state.closedMonths,systemState.currentMonth);systemState.closedYears=Array.isArray(state.closedYears)?state.closedYears.map(String):[];systemState.commissionSnapshots=state.commissionSnapshots||{};systemState.dataVersion=state.dataVersion||"5660";systemState.restoreGeneration=Math.max(0,Number(state.restoreGeneration||0));if(typeof applyRestoreGenerationV347==='function')applyRestoreGenerationV347(systemState.restoreGeneration)}updateReadOnlyMode()}
+function applySystemState(state){if(state){systemState.currentMonth=state.currentMonth||monthISO();systemState.closedMonths=sanitizeClosedMonthsClientV197(state.closedMonths,systemState.currentMonth);systemState.closedYears=Array.isArray(state.closedYears)?state.closedYears.map(String):[];systemState.commissionSnapshots=state.commissionSnapshots||{};systemState.dataVersion=state.dataVersion||"5670";systemState.restoreGeneration=Math.max(0,Number(state.restoreGeneration||0));if(typeof applyRestoreGenerationV347==='function')applyRestoreGenerationV347(systemState.restoreGeneration)}updateReadOnlyMode()}
 async function monthClose(){
   const m=selectedMonth();
   if(m!==systemState.currentMonth){alert("只能结算系统当前月份："+systemState.currentMonth);return}
@@ -2516,7 +2520,7 @@ function performanceBandV536(value,best){
   const v=Number(value||0),b=Number(best||0);
   if(b<=0)return {cls:'perf-mid-v536',text:'🟡 普通'};
   const ratio=v/b;
-  // V56.6: Fair status uses 60% / 30% of the best average-daily turnover.
+  // V56.7: Fair status uses 60% / 30% of the best average-daily turnover.
   if(ratio>=0.60)return {cls:'perf-good-v536',text:'🟢 好'};
   if(ratio>=0.30)return {cls:'perf-mid-v536',text:'🟡 普通'};
   return {cls:'perf-low-v536',text:'🔴 差'};
@@ -3536,7 +3540,7 @@ function fairMonthlyTotalForProductCardV220(){
 function productLinkDefaultCommissionRateV211(type){
   const kind=String(type||"").toLowerCase();
   if(kind==="daily")return 0;
-  // V56.6: commission is captured once when a NEW card is created.
+  // V56.7: commission is captured once when a NEW card is created.
   // Existing cards (including drafts) keep their saved commissionRate forever.
   if(kind==="live"){
     const ctx=productLinkContextV206("live");
@@ -4048,7 +4052,7 @@ function applyConfirmedCardReadOnlyV405(card){
   const locked=salesCardIsConfirmedV322(card);
   card.classList.toggle('sales-card-confirmed-readonly-v405',locked);
   card.querySelectorAll('input,select,textarea').forEach(el=>{el.disabled=locked;el.setAttribute('aria-readonly',locked?'true':'false')});
-  // V56.6: confirmed cards stay permanently locked, but the confirmation action
+  // V56.7: confirmed cards stay permanently locked, but the confirmation action
   // remains visible as an explicit status on both desktop and mobile.
   card.querySelectorAll('.sales-card-add-product-v239,.product-subitem-remove-v239,.product-link-search-close,.product-link-remove-bottom,.sales-card-draft-btn-v405').forEach(btn=>{btn.hidden=locked;btn.disabled=locked});
   const confirmBtn=card.querySelector('.sales-card-confirm-btn-v405');
@@ -4103,7 +4107,7 @@ async function saveSingleSalesCardV405(type,txnId,mode,button){
   SALES_TARGET_TXN_V405=String(txnId||'');
   card.dataset.operationV522=mode;
   refreshSingleCardActionsV405(card);
-  // V56.6: mobile browsers may defer painting button text while the same tap
+  // V56.7: mobile browsers may defer painting button text while the same tap
   // immediately enters the confirmation workflow. Yield one visual frame so
   // both desktop and mobile visibly show "确认中…" before cloud work begins.
   if(mode==='confirm')await new Promise(resolve=>{
@@ -5819,7 +5823,7 @@ function renderBackupRestoreStatusV234(state=getBackupRestoreStateV234()){
 function getBackupPayload(){
   return{
     system:"Lover Legend Sales System",
-    version:"5660",
+    version:"5670",
     createdAt:new Date().toISOString(),
     rows:dedupeRows(rows),
     commissionSettings:getCommissionSettings(),
@@ -5863,7 +5867,7 @@ async function backupAllData(){
     payload.backupIncludes={sales:true,fair:true,live:true,commission:true,closedMonths:true,commissionSnapshots:true,productLinks:true,salesChangeLogs:true,fairSessions:true,profitData:true,remarks:true,averageCost:true,minimumPrice:true,deliveryAndExtraFees:true,turnoverEntries:true};
     setBackupRestoreStateV234({type:"backup",status:"running",message:"正在生成 Backup 文件..."});
     const stamp=new Date().toISOString().replace(/[:T]/g,"-").slice(0,19);
-    const runtimeVersionV531=String(document.querySelector('.brand-title small')?.textContent||'V56.6').trim().replace(/[^A-Za-z0-9._-]/g,'_');
+    const runtimeVersionV531=String(document.querySelector('.brand-title small')?.textContent||'V56.7').trim().replace(/[^A-Za-z0-9._-]/g,'_');
     downloadFile(`Lover_Legend_Sales_${runtimeVersionV531}_Backup_${stamp}.json`,JSON.stringify(payload,null,2),"application/json;charset=utf-8");
     setBackupRestoreStateV234({type:"backup",status:"success",message:`Backup 完成：营业记录 ${payload.rows.length} 笔，销售卡 ${payload.productLinks.length} 笔，新增/修改历史 ${payload.salesChangeLogs.length} 笔。`});
     setSystemStoredAtV442(SYSTEM_BACKUP_AT_KEY_V442);
@@ -8030,6 +8034,10 @@ async function refreshFairLocationHistoryCloudV358(options={}){
       fairLocationDeletedKeysCloudV358=new Set(Array.isArray(r?.deletedKeys)?r.deletedKeys.map(String):[]);
       fairLocationHistoryLoadedAtV525=Date.now();
       renderFairLocationOptions();
+      if(!fairLocationUserDirtyV532){
+        const latest=latestCloudFairContextV567();
+        if(latest.location){markFairCurrentLocationV532(latest.location);restoreFairCurrentLocationV532({force:true});}
+      }
       return fairSessionsCloudV281;
     }catch(e){console.warn('Fair location history cloud sync failed',e);return fairSessionsCloudV281}
     finally{fairLocationHistoryPromiseV525=null}
@@ -9661,12 +9669,12 @@ async function runSystemHealthCheckV442(userTriggered=false){
     if(/^\d{4}$/.test(year))loadYearInBackground(year).catch(()=>{});
   }
   try{
-    const data=await jsonp({action:'healthV443',clientVersion:'5660'},{timeoutMs:15000});
+    const data=await jsonp({action:'healthV443',clientVersion:'5670'},{timeoutMs:15000});
     if(!data?.ok)throw new Error(data?.message||'系统检查失败');
     const issues=[];
-    if(String(data.apiVersion||'')!=='5660')issues.push(`Frontend / API 版本不一致（Frontend 5660 / API ${data.apiVersion||'未知'}）`);
+    if(String(data.apiVersion||'')!=='5670')issues.push(`Frontend / API 版本不一致（Frontend 5670 / API ${data.apiVersion||'未知'}）`);
     (Array.isArray(data.issues)?data.issues:[]).forEach(x=>issues.push(String(x)));
-    const severe=Boolean(data.severe)||!data.sheetConnected||String(data.apiVersion||'')!=='5660';
+    const severe=Boolean(data.severe)||!data.sheetConnected||String(data.apiVersion||'')!=='5670';
     systemHealthStateV442={level:severe?'error':issues.length?'warning':'normal',issues,checked:true,data,expanded:false};
     renderSystemInformationV442(data);renderSystemHealthV442();
   }catch(e){
@@ -10052,13 +10060,29 @@ function markFairCurrentLocationV532(location){
   fairLocationUserDirtyV532=false;
   return loc;
 }
+function latestCloudFairContextV567(){
+  let best={location:'',updatedAt:0,source:''};
+  (Array.isArray(rows)?rows:[]).forEach(r=>{
+    if(String(r?.type||'').toLowerCase()!=='fair')return;
+    const location=canonicalLocation(String(r?.location||''));
+    if(!location)return;
+    const updatedAt=fairUpdatedAtMsV532(r?.updatedAt||r?.clientUpdatedAt||'');
+    if(updatedAt>best.updatedAt)best={location,updatedAt,source:'turnover'};
+  });
+  (Array.isArray(fairSessionsCloudV281)?fairSessionsCloudV281:[]).forEach(s=>{
+    const location=canonicalLocation(String(s?.location||''));
+    if(!location)return;
+    const updatedAt=fairUpdatedAtMsV532(s?.updatedAt||'');
+    if(updatedAt>best.updatedAt)best={location,updatedAt,source:'session'};
+  });
+  return best;
+}
 function preferredFairCurrentLocationV532(){
-  const fromRows=latestCloudConfirmedFairLocationV532();
-  if(fromRows)return fromRows;
+  const cloud=latestCloudFairContextV567();
+  if(cloud.location)return cloud.location;
   const fromLocal=savedFairCurrentLocationV532();
   if(fromLocal)return fromLocal;
-  const session=(Array.isArray(fairSessionsCloudV281)?fairSessionsCloudV281:[]).slice().sort((a,b)=>fairUpdatedAtMsV532(b?.updatedAt)-fairUpdatedAtMsV532(a?.updatedAt))[0];
-  return canonicalLocation(String(session?.location||''));
+  return '';
 }
 function renderFairContextV532(){
   if(typeof updateFairPageMode==='function')updateFairPageMode();
@@ -10128,8 +10152,8 @@ window.showPage=showPage;
 // device has no unsaved typed location, immediately move the Fair context to it.
 window.addEventListener('lover-sales-initial-sync-complete',()=>{
   if(fairLocationUserDirtyV532)return;
-  const latest=latestCloudConfirmedFairLocationV532();
-  if(latest)markFairCurrentLocationV532(latest);
+  const latest=latestCloudFairContextV567();
+  if(latest.location)markFairCurrentLocationV532(latest.location);
   bindFairLocationImmediateModeV532();
   restoreFairCurrentLocationV532({force:true});
 });
