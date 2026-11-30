@@ -1,3 +1,8 @@
+V56.8
+- Sales Card 操作按钮统一为单栏全宽布局，电脑与手机尺寸一致。
+- 「✅ 确认销售」「确认中…」「✅ 已确认」共用相同宽度、高度、圆角与字体，不再因桌面两栏布局变成半宽。
+- 仅 UI/CSS 调整；确认 API、Inventory ACK、Pending、Global Revision、Fair Current Location、营业额/佣金/利润计算与同步逻辑全部保持 V56.7。
+
 V56.7
 - Sales / Fair / Live 营业额状态统一：保存中→已保存、修改中→已修改、删除中→已删除；手机与电脑共用同一状态源并在云端操作前先完成 UI repaint。
 - Fair 地点新增独立小按钮：只保存 Fair Session 地点资料，不产生营业额；新地点可跨设备读取，不再需要用 RM0.10 假营业额建立地点。
