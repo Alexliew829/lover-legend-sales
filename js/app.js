@@ -1630,7 +1630,7 @@ async function saveFairSales(){const fairLocationValue=String(document.getElemen
   }
 }
 const ACTIVE_MONTH_STORAGE_KEY="lover_sales_active_month_v82";
-let systemState={currentMonth:monthISO(),closedMonths:[],closedYears:[],commissionSnapshots:{},dataVersion:"5680",restoreGeneration:0};
+let systemState={currentMonth:monthISO(),closedMonths:[],closedYears:[],commissionSnapshots:{},dataVersion:"5690",restoreGeneration:0};
 function saveActiveMonth(month){if(/^\d{4}-\d{2}$/.test(String(month||"")))localStorage.setItem(ACTIVE_MONTH_STORAGE_KEY,String(month))}
 function ensureWritableSelection(){return true}
 function updateReadOnlyMode(){
@@ -1647,7 +1647,7 @@ function sanitizeClosedMonthsClientV197(months,currentMonth){
   return [...new Set((Array.isArray(months)?months:[]).map(m=>String(m||"")).filter(m=>/^\d{4}-\d{2}$/.test(m)))]
     .filter(m=>m<current||(m===current&&isCurrentLastDay)).sort();
 }
-function applySystemState(state){if(state){systemState.currentMonth=state.currentMonth||monthISO();systemState.closedMonths=sanitizeClosedMonthsClientV197(state.closedMonths,systemState.currentMonth);systemState.closedYears=Array.isArray(state.closedYears)?state.closedYears.map(String):[];systemState.commissionSnapshots=state.commissionSnapshots||{};systemState.dataVersion=state.dataVersion||"5680";systemState.restoreGeneration=Math.max(0,Number(state.restoreGeneration||0));if(typeof applyRestoreGenerationV347==='function')applyRestoreGenerationV347(systemState.restoreGeneration)}updateReadOnlyMode()}
+function applySystemState(state){if(state){systemState.currentMonth=state.currentMonth||monthISO();systemState.closedMonths=sanitizeClosedMonthsClientV197(state.closedMonths,systemState.currentMonth);systemState.closedYears=Array.isArray(state.closedYears)?state.closedYears.map(String):[];systemState.commissionSnapshots=state.commissionSnapshots||{};systemState.dataVersion=state.dataVersion||"5690";systemState.restoreGeneration=Math.max(0,Number(state.restoreGeneration||0));if(typeof applyRestoreGenerationV347==='function')applyRestoreGenerationV347(systemState.restoreGeneration)}updateReadOnlyMode()}
 async function monthClose(){
   const m=selectedMonth();
   if(m!==systemState.currentMonth){alert("只能结算系统当前月份："+systemState.currentMonth);return}
@@ -2520,7 +2520,7 @@ function performanceBandV536(value,best){
   const v=Number(value||0),b=Number(best||0);
   if(b<=0)return {cls:'perf-mid-v536',text:'🟡 普通'};
   const ratio=v/b;
-  // V56.8: Fair status uses 60% / 30% of the best average-daily turnover.
+  // V56.9: Fair status uses 60% / 30% of the best average-daily turnover.
   if(ratio>=0.60)return {cls:'perf-good-v536',text:'🟢 好'};
   if(ratio>=0.30)return {cls:'perf-mid-v536',text:'🟡 普通'};
   return {cls:'perf-low-v536',text:'🔴 差'};
@@ -3061,6 +3061,10 @@ function buildCloudImportProductRecordsV214(data){
       averageCost:parseCloudNumberV214(product?.averageCost??source?.averageCostRM??source?.unitCost),
       minimumPrice:parseCloudNumberV214(product?.minimumPrice??source?.minimumPrice??0),
       stock:product?.stock===undefined||product?.stock===null?null:parseCloudNumberV214(product.stock),
+      // V56.9: Import remains the single source of truth for current local pot/misc and local freight/rack.
+      // The Import API already returns settings in the same full pull, so this adds no extra request.
+      importPotFee:parseCloudNumberV214(data?.settings?.vndPotFeesV508?.products?.[String(product?.id||source?.productId||"").trim().toUpperCase()]??0),
+      importLocalFreight:parseCloudNumberV214(data?.settings?.vndPotFeesV508?.freightProducts?.[String(product?.id||source?.productId||"").trim().toUpperCase()]??0),
       mappingStatus:batch?"BATCH_MATCHED":"BATCH_MISSING",
       matchedItem:Boolean(matchedItem)
     });
@@ -3072,7 +3076,7 @@ function buildCloudImportProductRecordsV214(data){
 }
 
 
-const IMPORT_PRODUCTS_CACHE_KEY_V224="lover_import_products_cache_v224";
+const IMPORT_PRODUCTS_CACHE_KEY_V224="lover_import_products_cache_v569";
 const IMPORT_PRODUCTS_CACHE_MAX_AGE_V224=6*60*60*1000;
 
 function readImportProductsCacheV224(){
@@ -3153,15 +3157,11 @@ function formatPercentV214(value){
   return Number(value||0).toLocaleString("en-MY",{minimumFractionDigits:2,maximumFractionDigits:2});
 }
 
-function getVndPotMossFeeV267(record){
-  const currency=String(record?.currency||"").trim().toUpperCase();
-  const originalPrice=Math.max(0,Number(record?.unitPrice||0));
-  if(currency!=="VND"||originalPrice<=0)return 0;
-  // V50.2: match Import V21.5 VND pot/misc tiers exactly.
-  if(originalPrice>=10000000)return 180;
-  if(originalPrice>=4000000)return 105;
-  if(originalPrice>=1000000)return 55;
-  return 35;
+function getImportPotMiscFeeV569(record){
+  return Math.max(0,Number(record?.importPotFee||0));
+}
+function getImportLocalFreightV569(record){
+  return Math.max(0,Number(record?.importLocalFreight||0));
 }
 
 function productExtraInputV278(item){return item?.querySelector?.(".product-link-extra-v278")||null}
@@ -3171,17 +3171,27 @@ function syncCardExtraTotalFromProductsV278(card){
   if(input)input.value=formatAmount(total);
   return total;
 }
-function syncSalesCardAutoExtraV267(card){
+function syncSalesCardAutoImportCostsV569(card){
   if(!card)return;
+  const type=String(card.dataset.type||"").toLowerCase();
   [...card.querySelectorAll(".product-link-item")].forEach(item=>{
-    const input=productExtraInputV278(item);
-    if(!input||input.dataset.manual==="1")return;
-    const unitFee=Math.max(0,Number(item.dataset.autoPotMossFeeV267||0));
     const qty=Math.max(1,Number(item.querySelector(".product-link-qty")?.value||1));
-    // V50.2: Import V21.5 VND pot/misc fee is a per-unit selling cost.
-    // Auto mode therefore uses unit fee x quantity on Sales / Fair / Live.
-    input.value=formatAmount(unitFee*qty);
+    const extraInput=productExtraInputV278(item);
+    if(extraInput&&extraInput.dataset.manual!=="1"){
+      const unitPot=Math.max(0,Number(item.dataset.autoPotMiscFeeV569||0));
+      extraInput.value=formatAmount(unitPot*qty);
+      extraInput.dataset.unitCostV548=String(unitPot);
+    }
+    // Sales / Fair keep the old delivery rule: default 0 and manual only.
+    // Live alone reads Import's current product-level 木架＋本地运费.
+    const shipInput=productDeliveryInputV240(item);
+    if(type==="live"&&shipInput&&shipInput.dataset.manual!=="1"){
+      const unitFreight=Math.max(0,Number(item.dataset.autoLocalFreightV569||0));
+      shipInput.value=formatAmount(unitFreight*qty);
+      shipInput.dataset.unitCostV548=String(unitFreight);
+    }
   });
+  syncCardDeliveryTotalFromProductsV240(card);
   syncCardExtraTotalFromProductsV278(card);
   recalcSalesCardTransactionV239(card);
 }
@@ -3196,10 +3206,11 @@ function applyImportRecordToProductCardV214(item,nameInput,record){
   const costInput=item.querySelector(".product-link-avg-cost");
   if(costInput)costInput.value=formatAmount(Number(record?.averageCost||0));
 
-  item.dataset.autoPotMossFeeV267=String(getVndPotMossFeeV267(record));
+  item.dataset.autoPotMiscFeeV569=String(getImportPotMiscFeeV569(record));
+  item.dataset.autoLocalFreightV569=String(getImportLocalFreightV569(record));
   const card=item.closest(".sales-card-transaction-v239");
   if(card){
-    syncSalesCardAutoExtraV267(card);
+    syncSalesCardAutoImportCostsV569(card);
     if(typeof markSalesCardTransactionDirtyV239==="function")markSalesCardTransactionDirtyV239(card);
   }
   else recalcProductLinkProfitV211(item);
@@ -3212,20 +3223,24 @@ function clearImportMappingForManualProductV214(item){
   if(nameInput)nameInput.dataset.productId="";
   item.dataset.minimumPrice="0";
   item.dataset.currentStock="";
-  item.dataset.autoPotMossFeeV267="0";
+  item.dataset.autoPotMiscFeeV569="0";
+  item.dataset.autoLocalFreightV569="0";
   const extraInputV278=productExtraInputV278(item);
   if(extraInputV278&&extraInputV278.dataset.manual!=="1")extraInputV278.value="0.00";
+  const deliveryInputV569=productDeliveryInputV240(item);
   const extraCardV278=item.closest(".sales-card-transaction-v239");
-  if(extraCardV278)syncCardExtraTotalFromProductsV278(extraCardV278);
+  if(extraCardV278&&String(extraCardV278.dataset.type||"").toLowerCase()==="live"&&deliveryInputV569&&deliveryInputV569.dataset.manual!=="1")deliveryInputV569.value="0.00";
+  if(extraCardV278){syncCardDeliveryTotalFromProductsV240(extraCardV278);syncCardExtraTotalFromProductsV278(extraCardV278);}
   if(item.dataset.importMapped==="1"){
     const costInput=item.querySelector(".product-link-avg-cost");
     if(costInput)costInput.value="0.00";
   }
   item.dataset.importMapped="0";
-  item.dataset.autoPotMossFeeV267="0";
+  item.dataset.autoPotMiscFeeV569="0";
+  item.dataset.autoLocalFreightV569="0";
   const card=item.closest(".sales-card-transaction-v239");
   if(card){
-    syncSalesCardAutoExtraV267(card);
+    syncSalesCardAutoImportCostsV569(card);
     // V51.0: clearing/changing a product on an unconfirmed card is a draft edit,
     // never an Import-pending/confirmed transition. Search behavior is unchanged.
     if(String(card.dataset.confirmedOnceV401||'')!=='1'){
@@ -3540,7 +3555,7 @@ function fairMonthlyTotalForProductCardV220(){
 function productLinkDefaultCommissionRateV211(type){
   const kind=String(type||"").toLowerCase();
   if(kind==="daily")return 0;
-  // V56.8: commission is captured once when a NEW card is created.
+  // V56.9: commission is captured once when a NEW card is created.
   // Existing cards (including drafts) keep their saved commissionRate forever.
   if(kind==="live"){
     const ctx=productLinkContextV206("live");
@@ -3839,19 +3854,7 @@ function clearSalesCardTransactionDirtyV239(card){
 function salesCardProductsV239(card){
   return [...(card?.querySelectorAll(".product-link-item")||[])];
 }
-// V29.9 Live 木架等级
-function liveCrateRateForPriceV461(price){
-  const value=Math.max(0,Number(price||0));
-  if(value<300)return 20;
-  if(value<=500)return 50;
-  if(value<=1000)return 80;
-  if(value<=2000)return 120;
-  if(value<5000)return 150;
-  return 180;
-}
-function getLiveCrateV269(item){
- return Number(item?.querySelector(".live-crate-v269")?.value||0);
-}
+// V56.9: Live A/B/C/D/E/F crate tiers removed; current local freight comes from Import.
 
 function renumberTransactionProductsV239(card){
   salesCardProductsV239(card).forEach((item,i)=>{
@@ -4052,7 +4055,7 @@ function applyConfirmedCardReadOnlyV405(card){
   const locked=salesCardIsConfirmedV322(card);
   card.classList.toggle('sales-card-confirmed-readonly-v405',locked);
   card.querySelectorAll('input,select,textarea').forEach(el=>{el.disabled=locked;el.setAttribute('aria-readonly',locked?'true':'false')});
-  // V56.8: confirmed cards stay permanently locked, but the confirmation action
+  // V56.9: confirmed cards stay permanently locked, but the confirmation action
   // remains visible as an explicit status on both desktop and mobile.
   card.querySelectorAll('.sales-card-add-product-v239,.product-subitem-remove-v239,.product-link-search-close,.product-link-remove-bottom,.sales-card-draft-btn-v405').forEach(btn=>{btn.hidden=locked;btn.disabled=locked});
   const confirmBtn=card.querySelector('.sales-card-confirm-btn-v405');
@@ -4107,7 +4110,7 @@ async function saveSingleSalesCardV405(type,txnId,mode,button){
   SALES_TARGET_TXN_V405=String(txnId||'');
   card.dataset.operationV522=mode;
   refreshSingleCardActionsV405(card);
-  // V56.8: mobile browsers may defer painting button text while the same tap
+  // V56.9: mobile browsers may defer painting button text while the same tap
   // immediately enters the confirmation workflow. Yield one visual frame so
   // both desktop and mobile visibly show "确认中…" before cloud work begins.
   if(mode==='confirm')await new Promise(resolve=>{
@@ -4230,9 +4233,10 @@ function salesCardScaleManualTotalV548(input,qty){
 }
 function productAutoDeliveryV240(item){
   const card=item?.closest?.(".sales-card-transaction-v239");
-  // V50.2: Sales / Fair never auto-generate delivery; manual input is preserved.
+  // V56.9: Sales / Fair remain manual/default RM0. Live uses Import's current
+  // product-level 木架＋本地运费 and still allows a per-card manual override (including 自取 RM0).
   if(String(card?.dataset?.type||"").toLowerCase()!=="live")return 0;
-  const rate=Number(item?.querySelector(".product-link-crate-v270")?.value||getLiveCrateV269(item)||0);
+  const rate=Math.max(0,Number(item?.dataset?.autoLocalFreightV569||0));
   return rate*salesCardQtyV240(item);
 }
 function salesCardSharedValuesV239(card){
@@ -4393,53 +4397,25 @@ function buildProductSubItemV239(type,card,data={},order=1){
 
   const result=document.createElement("div");result.className="product-subitem-result-v240"+(type==="live"?" live-crate-result-v270":"");
   const storedDelivery=Math.max(0,Number(data.localDelivery||0));
-  let shipInput,crateSelect=null;
-  if(type==="live"){
-    const crate=document.createElement("label");crate.className="product-result-cell-v252";
-    const crateTitle=document.createElement("small");crateTitle.textContent="木架等级";crate.appendChild(crateTitle);
-    crateSelect=document.createElement("select");crateSelect.className="product-link-crate-v270";
-    const opts=[[0,"自取0"],[20,"A20"],[50,"B50"],[80,"C80"],[120,"D120"],[150,"E150"],[180,"F180"]];
-    // V50.2: only Live auto-selects the Import V21.5 crate/local-delivery tier
-    // from this product's unit selling price. Existing saved cards are preserved.
-    const perTreeStored=qty>0?storedDelivery/qty:storedDelivery;
-    const autoCrateFromPrice=liveCrateRateForPriceV461(unitPrice);
-    const initialCrate=saved?(opts.some(x=>x[0]===perTreeStored)?perTreeStored:(opts.some(x=>x[0]===storedDelivery)?storedDelivery:autoCrateFromPrice)):autoCrateFromPrice;
-    const savedLooksAuto=saved&&(opts.some(x=>x[0]===perTreeStored)||opts.some(x=>x[0]===storedDelivery));
-    opts.forEach(([v,t])=>{const o=document.createElement("option");o.value=String(v);o.textContent=t;crateSelect.appendChild(o)});
-    crateSelect.value=String(initialCrate);
-    crateSelect.dataset.manual=saved?"1":"0";
-    crate.appendChild(crateSelect);result.appendChild(crate);
+  let shipInput;
+  const ship=document.createElement("label");ship.className="product-result-cell-v252 product-delivery-inline-v240";
+  const shipTitle=document.createElement("small");shipTitle.textContent=type==="live"?"木架 + 本地运费":"运费";ship.appendChild(shipTitle);
+  shipInput=input("product-link-delivery-v240",formatAmount(saved?storedDelivery:0));
+  shipInput.inputMode="decimal";
+  // Saved cards preserve their captured value. New Sales/Fair cards are manual/default zero;
+  // new Live cards stay in auto mode until the user edits the amount.
+  shipInput.dataset.manual=saved||type!=="live"?"1":"0";
+  ship.appendChild(shipInput);result.appendChild(ship);
 
-    const ship=document.createElement("label");ship.className="product-result-cell-v252 product-delivery-inline-v240";
-    const shipTitle=document.createElement("small");shipTitle.textContent="运费总数";ship.appendChild(shipTitle);
-    shipInput=input("product-link-delivery-v240",formatAmount(saved?storedDelivery:initialCrate*qty));
-    // Preserve an old saved total exactly on first paint. If quantity/crate is
-    // edited, autoCrate switches to the corrected rate × quantity calculation.
-    shipInput.inputMode="decimal";shipInput.dataset.manual=saved?"1":"0";shipInput.dataset.autoCrate=savedLooksAuto||!saved?"1":"0";ship.appendChild(shipInput);result.appendChild(ship);
-
-    crateSelect.addEventListener("change",()=>{
-      crateSelect.dataset.manual="1";
-      shipInput.dataset.autoCrate="1";shipInput.dataset.manual="0";
-      shipInput.value=formatAmount(Number(crateSelect.value||0)*salesCardQtyV240(item));
-      markSalesCardDirtyV238(item);markSalesCardTransactionDirtyV239(card);
-      syncCardDeliveryTotalFromProductsV240(card);recalcSalesCardTransactionV239(card);
-    });
-  }else{
-    const ship=document.createElement("label");ship.className="product-result-cell-v252 product-delivery-inline-v240";
-    const shipTitle=document.createElement("small");shipTitle.textContent="运费";ship.appendChild(shipTitle);
-    shipInput=input("product-link-delivery-v240",formatAmount(saved?storedDelivery:0));shipInput.inputMode="decimal";shipInput.dataset.manual="1";ship.appendChild(shipInput);result.appendChild(ship);
-  }
-
-  // V55.0: keep a per-unit basis behind the editable shipping total. Live
-  // crate auto-mode keeps its own rate; manual shipping on every channel scales
-  // with quantity exactly like the manual extra fee.
+  // V56.9: keep a per-unit basis behind editable totals. New Live delivery can be
+  // populated from Import; any manual edit becomes a per-card override and scales with quantity.
   if(shipInput){
     const initialShipTotal=Math.max(0,toAmount(shipInput.value||0));
     salesCardRememberManualUnitV548(shipInput,qty,initialShipTotal);
   }
 
   const extraWrap=document.createElement("label");extraWrap.className="product-result-cell-v252 product-extra-inline-v278";
-  const extraTitle=document.createElement("small");extraTitle.textContent="附加费用";
+  const extraTitle=document.createElement("small");extraTitle.textContent="盆 + 杂费";
   const extraInput=input("product-link-extra-v278",formatAmount(Number(data.extraFee||0)));
   extraInput.inputMode="decimal";extraInput.dataset.manual=saved||Number(data.extraFee||0)>0?"1":"0";
   salesCardRememberManualUnitV548(extraInput,qty,Math.max(0,toAmount(extraInput.value||0)));
@@ -4461,8 +4437,7 @@ function buildProductSubItemV239(type,card,data={},order=1){
   // A manually entered delivery remains an explicit product total.
   q.addEventListener("input",()=>{
     const currentQty=salesCardQtyV240(item);
-    if(type==="live"&&shipInput?.dataset.autoCrate==="1"){
-      shipInput.dataset.manual="0";
+    if(type==="live"&&shipInput?.dataset.manual!=="1"){
       shipInput.value=formatAmount(productAutoDeliveryV240(item));
       salesCardRememberManualUnitV548(shipInput,currentQty,toAmount(shipInput.value||0));
     }else if(shipInput&&shipInput.dataset.manual==="1"){
@@ -4470,11 +4445,11 @@ function buildProductSubItemV239(type,card,data={},order=1){
     }
     syncCardDeliveryTotalFromProductsV240(card);
 
-    // Automatic VND pot/moss keeps its Import per-unit fee. Manual extra fee
-    // follows the same per-unit x quantity rule requested for all Sales Cards.
+    // V56.9: automatic 盆 + 杂费 uses Import's current per-product local pot value.
+    // A manual card override keeps the same per-unit x quantity behavior.
     const autoExtra=productExtraInputV278(item);
     if(autoExtra&&autoExtra.dataset.manual!=="1"){
-      const unitFee=Math.max(0,Number(item.dataset.autoPotMossFeeV267||0));
+      const unitFee=Math.max(0,Number(item.dataset.autoPotMiscFeeV569||0));
       autoExtra.value=formatAmount(unitFee*currentQty);
       autoExtra.dataset.unitCostV548=String(unitFee);
     }else if(autoExtra){
@@ -4494,20 +4469,9 @@ function buildProductSubItemV239(type,card,data={},order=1){
     if(card._renderSalesStateV317)card._renderSalesStateV317();
   }));
   [c,p].forEach(el=>el.addEventListener("blur",()=>{el.value=formatAmount(toAmount(el.value||0));recalcSalesCardTransactionV239(card)}));
-  p.addEventListener("input",()=>{
-    updateProductLinkMinimumWarningV214(item);
-    if(type==="live"&&crateSelect&&crateSelect.dataset.manual!=="1"){
-      crateSelect.value=String(liveCrateRateForPriceV461(toAmount(p.value||0)));
-      if(shipInput?.dataset.autoCrate==="1"){
-        shipInput.dataset.manual="0";
-        shipInput.value=formatAmount(Number(crateSelect.value||0)*salesCardQtyV240(item));
-        syncCardDeliveryTotalFromProductsV240(card);
-      }
-      recalcSalesCardTransactionV239(card);
-    }
-  });
+  p.addEventListener("input",()=>{updateProductLinkMinimumWarningV214(item);});
   shipInput.addEventListener("input",()=>{
-    shipInput.dataset.manual="1";shipInput.dataset.autoCrate="0";
+    shipInput.dataset.manual="1";
     salesCardRememberManualUnitV548(shipInput,salesCardQtyV240(item),toAmount(shipInput.value||0));
     markSalesCardDirtyV238(item);markSalesCardTransactionDirtyV239(card);syncCardDeliveryTotalFromProductsV240(card);recalcSalesCardTransactionV239(card)
   });
@@ -4584,8 +4548,8 @@ function buildSalesCardTransactionV239(type,dataList=[]){
   };
   const defaultRate=seed.commissionRate!==undefined&&seed.commissionRate!==null?Number(seed.commissionRate):productLinkDefaultCommissionRateV211(type);
   const commission=make(type==="live"?"主播佣金 %":type==="fair"?"Fair 佣金 %":"佣金 %","sales-card-commission-rate-v239",Number(defaultRate||0).toFixed(2));
-  const delivery=make("本地运费总数","sales-card-delivery-total-v239",formatAmount(list.reduce((s,x)=>s+Number(x.localDelivery||0),0)));
-  const extra=make("附加费用总数","sales-card-extra-total-v239",formatAmount(list.reduce((s,x)=>s+Number(x.extraFee||0),0)));
+  const delivery=make(type==="live"?"木架 + 本地运费总数":"本地运费总数","sales-card-delivery-total-v239",formatAmount(list.reduce((s,x)=>s+Number(x.localDelivery||0),0)));
+  const extra=make("盆 + 杂费总数","sales-card-extra-total-v239",formatAmount(list.reduce((s,x)=>s+Number(x.extraFee||0),0)));
   // V55.0: card totals are derived summaries only. Edit shipping / extra fee at
   // product level; these two totals update instantly and cannot be typed over.
   delivery.inp.readOnly=true;delivery.inp.tabIndex=-1;delivery.w.classList.add("sales-card-auto-total-v278");
@@ -5823,7 +5787,7 @@ function renderBackupRestoreStatusV234(state=getBackupRestoreStateV234()){
 function getBackupPayload(){
   return{
     system:"Lover Legend Sales System",
-    version:"5680",
+    version:"5690",
     createdAt:new Date().toISOString(),
     rows:dedupeRows(rows),
     commissionSettings:getCommissionSettings(),
@@ -5867,7 +5831,7 @@ async function backupAllData(){
     payload.backupIncludes={sales:true,fair:true,live:true,commission:true,closedMonths:true,commissionSnapshots:true,productLinks:true,salesChangeLogs:true,fairSessions:true,profitData:true,remarks:true,averageCost:true,minimumPrice:true,deliveryAndExtraFees:true,turnoverEntries:true};
     setBackupRestoreStateV234({type:"backup",status:"running",message:"正在生成 Backup 文件..."});
     const stamp=new Date().toISOString().replace(/[:T]/g,"-").slice(0,19);
-    const runtimeVersionV531=String(document.querySelector('.brand-title small')?.textContent||'V56.8').trim().replace(/[^A-Za-z0-9._-]/g,'_');
+    const runtimeVersionV531=String(document.querySelector('.brand-title small')?.textContent||'V56.9').trim().replace(/[^A-Za-z0-9._-]/g,'_');
     downloadFile(`Lover_Legend_Sales_${runtimeVersionV531}_Backup_${stamp}.json`,JSON.stringify(payload,null,2),"application/json;charset=utf-8");
     setBackupRestoreStateV234({type:"backup",status:"success",message:`Backup 完成：营业记录 ${payload.rows.length} 笔，销售卡 ${payload.productLinks.length} 笔，新增/修改历史 ${payload.salesChangeLogs.length} 笔。`});
     setSystemStoredAtV442(SYSTEM_BACKUP_AT_KEY_V442);
@@ -9669,12 +9633,12 @@ async function runSystemHealthCheckV442(userTriggered=false){
     if(/^\d{4}$/.test(year))loadYearInBackground(year).catch(()=>{});
   }
   try{
-    const data=await jsonp({action:'healthV443',clientVersion:'5680'},{timeoutMs:15000});
+    const data=await jsonp({action:'healthV443',clientVersion:'5690'},{timeoutMs:15000});
     if(!data?.ok)throw new Error(data?.message||'系统检查失败');
     const issues=[];
-    if(String(data.apiVersion||'')!=='5680')issues.push(`Frontend / API 版本不一致（Frontend 5680 / API ${data.apiVersion||'未知'}）`);
+    if(String(data.apiVersion||'')!=='5690')issues.push(`Frontend / API 版本不一致（Frontend 5690 / API ${data.apiVersion||'未知'}）`);
     (Array.isArray(data.issues)?data.issues:[]).forEach(x=>issues.push(String(x)));
-    const severe=Boolean(data.severe)||!data.sheetConnected||String(data.apiVersion||'')!=='5680';
+    const severe=Boolean(data.severe)||!data.sheetConnected||String(data.apiVersion||'')!=='5690';
     systemHealthStateV442={level:severe?'error':issues.length?'warning':'normal',issues,checked:true,data,expanded:false};
     renderSystemInformationV442(data);renderSystemHealthV442();
   }catch(e){

@@ -1,4 +1,11 @@
-V56.8
+V56.9
+- Sales / Fair 运费维持旧逻辑：新卡默认 RM0，只有需要寄送时才手动修改。
+- 所有 Sales / Fair / Live 产品的“附加费用”改名为“盆 + 杂费”，默认读取 Import Full Pull settings.vndPotFeesV508.products[产品编号]；0/缺失即 RM0，可在单张销售卡手动覆盖。
+- Live 删除 A/B/C/D/E/F 木架等级与按售价推算运费逻辑；“木架 + 本地运费”默认读取 Import Full Pull settings.vndPotFeesV508.freightProducts[产品编号]；0/缺失即 RM0，可手动改为自取 RM0 或其他金额。
+- 手动修改只影响当前销售卡，不回写 Import System。
+- 复用现有 Import Full Pull 的 settings，不新增云端请求。
+- V56.8 其余 Sales Card、确认、Inventory ACK、Pending、Global Revision、Fair Current Location 与同步逻辑保持不变。
+
 - Sales Card 操作按钮统一为单栏全宽布局，电脑与手机尺寸一致。
 - 「✅ 确认销售」「确认中…」「✅ 已确认」共用相同宽度、高度、圆角与字体，不再因桌面两栏布局变成半宽。
 - 仅 UI/CSS 调整；确认 API、Inventory ACK、Pending、Global Revision、Fair Current Location、营业额/佣金/利润计算与同步逻辑全部保持 V56.7。

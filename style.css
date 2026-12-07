@@ -2136,7 +2136,7 @@ button{border:none;background:#111;color:#fff;font-weight:900;margin-top:10px;cu
 }
 
 /* ================= V28.6 mobile sales-card layout ================= */
-/* 产品卡：木架等级 / 运费 / 附加费用同一行；利润 / 利润率下一行 */
+/* 产品卡：运输 / 盆 + 杂费 / 利润 / 利润率 */
 .product-subitem-result-v240.live-crate-result-v270{
   display:grid !important;
   grid-template-columns:minmax(0,1fr) minmax(0,.72fr) minmax(0,.88fr) !important;
@@ -2159,7 +2159,7 @@ button{border:none;background:#111;color:#fff;font-weight:900;margin-top:10px;cu
   min-width:0 !important;
 }
 
-/* 新增产品下面：佣金 / 本地运费总数 / 附加费用总数同一行 */
+/* 新增产品下面：佣金 / 本地运费总数 / 盆 + 杂费总数同一行 */
 .sales-card-commission-row-v280{
   display:grid !important;
   grid-template-columns:minmax(78px,.58fr) minmax(0,1fr) minmax(0,1fr) !important;
@@ -3020,3 +3020,21 @@ body{overflow-x:hidden;}
 @media(max-width:600px){.fair-location-label-tools-v566{gap:5px}.fair-add-location-btn-v566{font-size:.68rem;padding:2px 6px;min-height:22px;border-radius:7px}}
 
 /* V56.8: Sales Card action buttons use one full-width column on desktop and mobile so 确认销售 / 确认中 / 已确认 keep identical dimensions. */
+
+
+/* V56.9: Live no longer uses A/B/C/D/E/F crate tiers. Four fields match the other Sales Cards. */
+.product-subitem-result-v240.live-crate-result-v270{
+  grid-template-columns:minmax(0,1.28fr) minmax(0,1fr) minmax(0,.86fr) minmax(0,.86fr) !important;
+  gap:8px !important;
+  align-items:end !important;
+}
+.product-subitem-result-v240.live-crate-result-v270 > .product-result-cell-v252:nth-child(4),
+.product-subitem-result-v240.live-crate-result-v270 > .product-result-cell-v252:nth-child(5){
+  grid-column:auto !important;
+}
+@media(max-width:600px){
+  .product-subitem-result-v240.live-crate-result-v270{
+    grid-template-columns:minmax(0,1.22fr) minmax(0,1fr) minmax(0,.84fr) minmax(0,.84fr) !important;
+    gap:4px !important;
+  }
+}
