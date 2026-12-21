@@ -1630,7 +1630,7 @@ async function saveFairSales(){const fairLocationValue=String(document.getElemen
   }
 }
 const ACTIVE_MONTH_STORAGE_KEY="lover_sales_active_month_v82";
-let systemState={currentMonth:monthISO(),closedMonths:[],closedYears:[],commissionSnapshots:{},dataVersion:"5690",restoreGeneration:0};
+let systemState={currentMonth:monthISO(),closedMonths:[],closedYears:[],commissionSnapshots:{},dataVersion:"5710",restoreGeneration:0};
 function saveActiveMonth(month){if(/^\d{4}-\d{2}$/.test(String(month||"")))localStorage.setItem(ACTIVE_MONTH_STORAGE_KEY,String(month))}
 function ensureWritableSelection(){return true}
 function updateReadOnlyMode(){
@@ -1647,7 +1647,7 @@ function sanitizeClosedMonthsClientV197(months,currentMonth){
   return [...new Set((Array.isArray(months)?months:[]).map(m=>String(m||"")).filter(m=>/^\d{4}-\d{2}$/.test(m)))]
     .filter(m=>m<current||(m===current&&isCurrentLastDay)).sort();
 }
-function applySystemState(state){if(state){systemState.currentMonth=state.currentMonth||monthISO();systemState.closedMonths=sanitizeClosedMonthsClientV197(state.closedMonths,systemState.currentMonth);systemState.closedYears=Array.isArray(state.closedYears)?state.closedYears.map(String):[];systemState.commissionSnapshots=state.commissionSnapshots||{};systemState.dataVersion=state.dataVersion||"5690";systemState.restoreGeneration=Math.max(0,Number(state.restoreGeneration||0));if(typeof applyRestoreGenerationV347==='function')applyRestoreGenerationV347(systemState.restoreGeneration)}updateReadOnlyMode()}
+function applySystemState(state){if(state){systemState.currentMonth=state.currentMonth||monthISO();systemState.closedMonths=sanitizeClosedMonthsClientV197(state.closedMonths,systemState.currentMonth);systemState.closedYears=Array.isArray(state.closedYears)?state.closedYears.map(String):[];systemState.commissionSnapshots=state.commissionSnapshots||{};systemState.dataVersion=state.dataVersion||"5710";systemState.restoreGeneration=Math.max(0,Number(state.restoreGeneration||0));if(typeof applyRestoreGenerationV347==='function')applyRestoreGenerationV347(systemState.restoreGeneration)}updateReadOnlyMode()}
 async function monthClose(){
   const m=selectedMonth();
   if(m!==systemState.currentMonth){alert("只能结算系统当前月份："+systemState.currentMonth);return}
@@ -2425,8 +2425,7 @@ function syncAnnualHistoryTitlesV541(){
   const fairTitle=document.getElementById('fairMonthlyTitle');
   if(fairTitle)fairTitle.textContent=fairYearModeOpenV541?'Fair 全年记录':fairMonthTitleTextV541();
   const liveTitle=document.getElementById('liveMonthlyTitle');
-  const liveYear=liveAnnualYearV545();
-  if(liveTitle)liveTitle.textContent=liveYearModeOpenV541?`${liveYear} 全年记录`:liveMonthTitleTextV541();
+  if(liveTitle)liveTitle.textContent=liveYearModeOpenV541?'Live 全年记录':liveMonthTitleTextV541();
 }
 function closeFairYearHistoryV541(){
   if(!fairYearModeOpenV541){clearFairLocationDetailV558();return;}
@@ -2440,6 +2439,8 @@ function closeFairYearHistoryV541(){
 function closeLiveYearHistoryV541(){
   if(!liveYearModeOpenV541)return;
   liveYearModeOpenV541=false;
+  clearLiveHostDetailV570();
+  liveYearRenderedDataV570=null;
   const panel=document.getElementById('liveYearHistoryPanelV536'),btn=document.getElementById('liveYearHistoryBtnV538');
   const monthly=document.getElementById('liveMonthlyList'),rollup=document.getElementById('liveMonthlyRollupV365');
   panel?.classList.add('hidden'); monthly?.classList.remove('hidden'); rollup?.classList.remove('hidden');
@@ -2449,14 +2450,19 @@ function closeLiveYearHistoryV541(){
 /* ================= V54.7 Fair / Live history analytics ================= */
 let fairAnalyticsCacheV536=null;
 let fairAnalyticsLoadingV536=false;
-let liveYearAnalyticsCacheV536=new Map();
+const liveYearAnalyticsCacheV570=new Map();
+const liveYearAnalyticsLoadingV570=new Map();
+let liveYearRenderedDataV570=null;
+let liveYearViewV570=null;
+let liveHistoryOpenKeyV570='';
 let fairAnalyticsViewDataV539=null;
 let fairAnalyticsCacheRevisionV539=-1;
 let fairAnalyticsSessionRevisionV539=-1;
 let fairAnalyticsCacheYearV545='';
-let liveYearAnalyticsRevisionV539=new Map();
+
 const FAIR_ANALYTICS_CACHE_KEY_V539='lover_fair_analytics_cache_v539';
-const LIVE_YEAR_ANALYTICS_CACHE_KEY_V539='lover_live_year_analytics_cache_v539';
+const LIVE_YEAR_ANALYTICS_CACHE_KEY_V539='lover_live_year_analytics_cache_v539'; // legacy single-host best-day cache only
+const LIVE_ALL_YEAR_ANALYTICS_CACHE_KEY_V570='lover_live_all_year_analytics_cache_v570';
 function turnoverRevisionNowV539(){try{return Number(getPrioritySyncLocalV315()?.turnoverRevision||0)}catch(_){return 0}}
 // V54.7: annual analytics cache is independent from the open/closed UI state.
 // A cache may be rendered immediately even before the current revision is known;
@@ -2633,6 +2639,19 @@ function openFairLocationHistoryV538(key){
   renderFairLocationDetailV539(normalized);
 }
 window.openFairLocationHistoryV538=openFairLocationHistoryV538;
+// Shared Fair / Live annual ranking cards: identical layout, ordering and status colors.
+function sortAnnualRankingV570(list){
+  return list.sort((a,b)=>Number(b.dailyAverage||0)-Number(a.dailyAverage||0)||Number(b.sales||0)-Number(a.sales||0)||String(a.name||'').localeCompare(String(b.name||'')));
+}
+function renderAnnualRankingV570(panel,list,best,label,detailId,onSelect){
+  panel.innerHTML=`<div class="history-ranking-note-v541">${label}总排名 · 以平均每日营业额为主要比较</div><div class="fair-ranking-v537 fair-ranking-v555">${list.map((g,index)=>{
+    const band=performanceBandV536(g.dailyAverage,best);
+    return `<button type="button" class="fair-ranking-row-v537 fair-ranking-row-v555" data-annual-rank-v570="${index}"><span class="fair-ranking-title-v555"><b>${index+1}. ${escapeChangeLogHtmlV200(g.name)} <em class="${band.cls}">${band.text}</em></b></span><span class="fair-ranking-money-v555"><strong>RM${money(g.sales)}</strong><span>佣金 RM${money(g.commission)}</span></span><span class="fair-ranking-average-v561 ${band.cls}"><strong>平均/天 RM${money(g.dailyAverage)} · ${g.days}天</strong></span></button>`;
+  }).join('')}</div><div id="${detailId}"></div>`;
+  panel.querySelectorAll('[data-annual-rank-v570]').forEach(btn=>{
+    btn.addEventListener('click',()=>{const g=list[Number(btn.dataset.annualRankV570)];if(g)onSelect(g.key)});
+  });
+}
 function renderFairAnalyticsV536(data){
   const panel=document.getElementById('fairAllHistoryPanelV536');if(!panel)return;
   const source=(Array.isArray(data?.rows)?data.rows:[]).filter(r=>Number(r.amount||0)>0),profitIndex=fairProfitIndexFromAnalyticsV536(data),sessions=Array.isArray(data?.sessions)?data.sessions:[];
@@ -2650,11 +2669,11 @@ function renderFairAnalyticsV536(data){
     g.dailyAverage=g.sales/g.days;
     g.ranges=groupFairRangesV538(g.rows,sessions,g.key).map(range=>{range.sales=range.rows.reduce((a,r)=>a+Number(r.amount||0),0);range.profit=range.rows.reduce((a,r)=>a+Number(profitIndex.get(g.key+'|'+r.date)||0),0);range.margin=range.sales>0?range.profit/range.sales*100:0;return range})
   });
-  list.sort((a,b)=>Number(b.dailyAverage||0)-Number(a.dailyAverage||0)||Number(b.sales||0)-Number(a.sales||0)||String(a.name||'').localeCompare(String(b.name||'')));
+  sortAnnualRankingV570(list);
   const bestLocation=Math.max(...list.map(g=>Number(g.dailyAverage||0)),0);
   fairAnalyticsViewDataV539={list,bestLocation,profitIndex,fairMonthRatesV554};
   fairHistoryOpenKeyV558='';
-  panel.innerHTML=`<div class="history-ranking-note-v541">地点总排名 · 以平均每日营业额为主要比较</div><div class="fair-ranking-v537 fair-ranking-v555">${list.map((g,index)=>{const band=performanceBandV536(g.dailyAverage,bestLocation);return `<button type="button" class="fair-ranking-row-v537 fair-ranking-row-v555" onclick="openFairLocationHistoryV538('${escapeChangeLogHtmlV200(g.key)}')"><span class="fair-ranking-title-v555"><b>${index+1}. ${escapeChangeLogHtmlV200(g.name)} <em class="${band.cls}">${band.text}</em></b></span><span class="fair-ranking-money-v555"><strong>RM${money(g.sales)}</strong><span>佣金 RM${money(g.commission)}</span></span><span class="fair-ranking-average-v561 ${band.cls}"><strong>平均/天 RM${money(g.dailyAverage)} · ${g.days}天</strong></span></button>`}).join('')}</div><div id="fairHistoryDetailV539"></div>`;
+  renderAnnualRankingV570(panel,list,bestLocation,'地点','fairHistoryDetailV539',openFairLocationHistoryV538);
 }
 async function toggleFairAllHistoryV536(){
   const panel=document.getElementById('fairAllHistoryPanelV536'),btn=document.getElementById('fairAllHistoryBtnV536');if(!panel)return;
@@ -2718,63 +2737,139 @@ async function toggleFairAllHistoryV536(){
   }
 }
 window.toggleFairAllHistoryV536=toggleFairAllHistoryV536;
-function renderLiveYearAnalyticsV536(data,host,year){
-  const panel=document.getElementById('liveYearHistoryPanelV536');if(!panel)return;
-  const source=(Array.isArray(data?.rows)?data.rows:[]).filter(r=>Number(r.amount||0)>0),profits=new Map((Array.isArray(data?.profits)?data.profits:[]).map(x=>[String(x.date||''),Number(x.profit||0)]));
-  if(!source.length){panel.innerHTML=`<div class="sub">${escapeChangeLogHtmlV200(host)} · ${year} 没有 Live 记录</div>`;return}
-  const months=new Map();let total=0,totalProfit=0,totalCommission=0,bestDay=null;
-  source.forEach(r=>{const iso=isoDayV536(r.date),m=iso.slice(0,7),amount=Number(r.amount||0),profit=Number(profits.get(r.date)||0),rate=getLiveHostRate(host,r.date),commission=amount*rate/100;if(!months.has(m))months.set(m,{month:m,rows:[],sales:0,profit:0,commission:0});const g=months.get(m);g.rows.push({...r,profit,rate,commission});g.sales+=amount;g.profit+=profit;g.commission+=commission;total+=amount;totalProfit+=profit;totalCommission+=commission;if(!bestDay||amount>bestDay.amount)bestDay={date:r.date,amount,profit}});
-  const monthList=[...months.values()].sort((a,b)=>a.month.localeCompare(b.month)),bestMonth=monthList.reduce((a,b)=>!a||b.sales>a.sales?b:a,null),margin=total>0?totalProfit/total*100:0;
-  panel.innerHTML=`<div class="history-summary-v536 live-year-summary-v537"><strong>${escapeChangeLogHtmlV200(host)} · ${year} 全年记录</strong><div class="location-metrics-v538 live-year-metrics-v540"><span>营业额</span><b>${money(total)}</b><span>利润</span><b>${money(totalProfit)}</b><span>利润率</span><b>${margin.toFixed(2)}%</b><span>佣金</span><b>${money(totalCommission)}</b></div></div>`+monthList.map(g=>{
-    const gm=g.sales>0?g.profit/g.sales*100:0,rates=[...new Set(g.rows.map(r=>Number(r.rate||0).toFixed(2).replace(/\.00$/,'')).filter(Boolean))],commissionLabel=rates.length===1?`佣金 ${rates[0]}%`:'佣金';
-    const rowsHtml=[...g.rows].sort((a,b)=>isoDayV536(a.date).localeCompare(isoDayV536(b.date))).map(r=>{const m=Number(r.amount||0)>0?Number(r.profit||0)/Number(r.amount||0)*100:0,isBest=bestDay&&String(r.date)===String(bestDay.date)&&Number(r.amount||0)===Number(bestDay.amount||0);return `<div class="month-profit-row-v294 live-profit-row-v294 live-year-row-v539"><span class="${isBest?'best-live-day-v539':''}">${shortDayMonthV297(r.date)}</span><strong>${money(r.amount)}</strong><strong class="live-commission-value-v297">${money(r.commission)}</strong><strong class="profit-value-v294">${money(r.profit)}</strong><strong class="profit-rate-v294">${m.toFixed(2)}%</strong></div>`}).join('');
-    return `<details class="history-range-v536 live-year-range-v537"><summary><span>${g.month.slice(5,7)}-${g.month.slice(0,4)}${g===bestMonth?' · 最佳月份 🟢':''}</span><b>${money(g.sales)}</b></summary><div class="live-sales-group month-profit-group-v294 live-year-month-card-v542"><div class="live-sales-group-title"><span>${escapeChangeLogHtmlV200(host)}</span></div><div class="month-profit-row-v294 live-profit-row-v294 live-profit-head-v297 live-year-head-v539"><span>日期</span><span>营业额</span><span>${commissionLabel}</span><span>利润</span><span>利润率</span></div>${rowsHtml}<div class="month-profit-row-v294 live-profit-row-v294 month-profit-total-v294 live-year-total-v539"><span>总数</span><strong>${money(g.sales)}</strong><strong class="live-commission-value-v297">${money(g.commission)}</strong><strong class="profit-value-v294">${money(g.profit)}</strong><strong class="profit-rate-v294">${gm.toFixed(2)}%</strong></div></div></details>`;
+// V57.0: All hosts in the selected year, grouped by normalized host and recorded date.
+function buildLiveAnnualGroupsV570(data){
+  const groups=new Map(),profits=new Map();
+  (Array.isArray(data?.profits)?data.profits:[]).forEach(r=>{
+    const key=normalizeLiveHostKey(r.location),date=isoToDisplay(isoDayV536(r.date));
+    if(key&&date)profits.set(key+'|'+date,Number(r.profit||0));
+  });
+  // Year data already deduplicates cloud rows; combine any remaining records
+  // for the same host/date so a day is counted once and its profit is not repeated.
+  (Array.isArray(data?.rows)?data.rows:[]).forEach(r=>{
+    const name=canonicalLiveHost(r.location),key=normalizeLiveHostKey(name),iso=isoDayV536(r.date),amount=Number(r.amount||0);
+    if(!key||!Number.isFinite(amount)||amount<=0||iso.slice(0,4)!==String(data.year))return;
+    if(!groups.has(key))groups.set(key,{key,name,daysByDate:new Map()});
+    const group=groups.get(key),date=isoToDisplay(iso);
+    let day=group.daysByDate.get(date);
+    if(!day){day={date,amount:0,profit:profits.get(key+'|'+date)||0,rate:getLiveHostRate(group.name,date)};group.daysByDate.set(date,day)}
+    day.amount+=amount;
+  });
+  const list=[...groups.values()].map(group=>{
+    const rows2=[...group.daysByDate.values()].sort((a,b)=>isoDayV536(a.date).localeCompare(isoDayV536(b.date)));
+    const months=new Map();let sales=0,profit=0,commission=0,bestDay=null;
+    rows2.forEach(r=>{
+      const month=isoDayV536(r.date).slice(0,7);
+      r.commission=r.amount*r.rate/100;
+      if(!months.has(month))months.set(month,{month,rows:[],sales:0,profit:0,commission:0});
+      const m=months.get(month);
+      m.rows.push(r);m.sales+=r.amount;m.profit+=r.profit;m.commission+=r.commission;
+      sales+=r.amount;profit+=r.profit;commission+=r.commission;
+      if(!bestDay||r.amount>bestDay.amount)bestDay=r;
+    });
+    const monthList=[...months.values()],days=rows2.length;
+    const bestMonth=monthList.reduce((best,m)=>!best||m.sales>best.sales?m:best,null);
+    return {key:group.key,name:group.name,days,sales,profit,commission,margin:profit/sales*100,dailyAverage:sales/days,months:monthList,bestDay,bestMonth};
+  });
+  return sortAnnualRankingV570(list);
+}
+function clearLiveHostDetailV570(){
+  liveHistoryOpenKeyV570='';
+  const detail=document.getElementById('liveHistoryDetailV570');
+  if(detail)detail.innerHTML='';
+}
+function renderLiveHostDetailV570(key){
+  const panel=document.getElementById('liveHistoryDetailV570');
+  if(!panel||!liveYearViewV570)return;
+  const g=liveYearViewV570.list.find(x=>x.key===key);
+  if(!g){clearLiveHostDetailV570();return}
+  liveHistoryOpenKeyV570=key;
+  const band=performanceBandV536(g.dailyAverage,liveYearViewV570.best);
+  // Live has no Fair session metadata: a calendar month is its detail section.
+  // Use the same Fair five-column table and total-card styles.
+  const months=g.months.map(m=>{
+    const rates=[...new Set(m.rows.map(r=>Number(r.rate||0).toFixed(2).replace(/\.00$/,'')))];
+    const commissionLabel=rates.length===1?`佣金 ${rates[0]}%`:'佣金';
+    const title=`${escapeChangeLogHtmlV200(g.name)}${m===g.bestMonth?' · 最佳月份 🟢':''}`;
+    const monthLabel=`${m.month.slice(5,7)}-${m.month.slice(0,4)}`;
+    const rowsHtml=m.rows.map(r=>{
+      const isBest=r===g.bestDay;
+      return `<div class="month-profit-row-v294 fair-profit-row-v554 fair-history-row-v542"><span class="${isBest?'best-fair-day-v539':''}">${shortDayMonthV297(r.date)}${isBest?'<i> 🟢</i>':''}</span><strong>${money(r.amount)}</strong><strong class="fair-commission-value-v554">${money(r.commission)}</strong><strong class="profit-value-v294">${money(r.profit)}</strong><strong class="profit-rate-v294">${marginTextV294(r.profit,r.amount)}</strong></div>`;
+    }).join('');
+    return `<div class="month-record-group month-profit-group-v294 fair-session-card-v539 fair-history-session-v542"><div class="month-record-group-title fair-location-title-v298"><span>${title}</span><b>${monthLabel}</b></div>${fairProfitHeadV554(commissionLabel)}${rowsHtml}<div class="month-profit-row-v294 fair-profit-row-v554 month-profit-total-v294"><span>本月总数</span><strong>${money(m.sales)}</strong><strong class="fair-commission-value-v554">${money(m.commission)}</strong><strong class="profit-value-v294">${money(m.profit)}</strong><strong class="profit-rate-v294">${marginTextV294(m.profit,m.sales)}</strong></div></div>`;
   }).join('');
+  panel.innerHTML=`<div class="history-location-detail-v539"><div class="history-location-title-v536 fair-location-summary-v556 fair-location-summary-compact-v557"><div class="fair-location-summary-head-v556"><strong>${escapeChangeLogHtmlV200(g.name)}</strong><em class="${band.cls}">${band.text}</em></div><div class="fair-location-days-v556">Live · <b>${g.days} 天</b></div></div>${months}${g.months.length>1?`<div class="fair-location-month-total-v539 fair-total-card-v556"><strong>${g.months.length} 个月总数</strong><div class="fair-total-grid-v556"><div><span>营业额</span><b>${money(g.sales)}</b></div><div><span>佣金</span><b>${money(g.commission)}</b></div><div><span>利润</span><b>${money(g.profit)}</b></div><div><span>利润率</span><b>${g.margin.toFixed(2)}%</b></div></div></div>`:''}</div>`;
+}
+function openLiveHostHistoryV570(key){
+  if(liveHistoryOpenKeyV570===key){clearLiveHostDetailV570();return}
+  renderLiveHostDetailV570(key);
+}
+function renderLiveYearAnalyticsV536(data){
+  const panel=document.getElementById('liveYearHistoryPanelV536');if(!panel)return;
+  const selected=liveYearRenderedDataV570?.year===data.year?liveHistoryOpenKeyV570:'';
+  const list=buildLiveAnnualGroupsV570(data),best=Math.max(...list.map(g=>g.dailyAverage),0);
+  liveYearRenderedDataV570=data;
+  liveYearViewV570={list,best};
+  liveHistoryOpenKeyV570='';
+  if(!list.length){panel.innerHTML='<div class="sub">没有 Live 历史记录</div>';return}
+  renderAnnualRankingV570(panel,list,best,'主播','liveHistoryDetailV570',openLiveHostHistoryV570);
+  if(selected)renderLiveHostDetailV570(selected);
+}
+function getLiveAnnualCacheV570(year){
+  let data=liveYearAnalyticsCacheV570.get(year);
+  if(!data){
+    data=readPersistentAnalyticsEntryV546(LIVE_ALL_YEAR_ANALYTICS_CACHE_KEY_V570,year)?.data;
+    if(data?.allHosts===true&&String(data.year)===year)liveYearAnalyticsCacheV570.set(year,data);
+  }
+  if(data?.allHosts!==true||String(data.year)!==year||Number(data.restoreGeneration||0)<getLocalRestoreGenerationV347())return null;
+  return data;
+}
+function liveAnnualCacheNeedsRefreshV570(data){
+  if(!data)return true;
+  const local=getPrioritySyncLocalV315();
+  // A partial read never advances the global sync revision. A locally known
+  // newer revision triggers a fresh read, including card-only profit changes.
+  return Number(local.turnoverRevision||0)>Number(data.turnoverRevision||0)||
+    Number(local.salesCardRevision||0)>Number(data.salesCardRevision||0);
+}
+async function refreshLiveYearHistoryV570(){
+  if(!liveYearModeOpenV541)return;
+  const year=liveAnnualYearV545(),panel=document.getElementById('liveYearHistoryPanelV536');if(!panel)return;
+  const current=()=>liveYearModeOpenV541&&liveAnnualYearV545()===year;
+  const cached=getLiveAnnualCacheV570(year);
+  if(cached&&liveYearRenderedDataV570!==cached)renderLiveYearAnalyticsV536(cached);
+  if(!cached){
+    liveYearRenderedDataV570=null;liveYearViewV570=null;clearLiveHostDetailV570();
+    panel.innerHTML='<div class="sub">正在读取 Live 全年记录…</div>';
+  }
+  if(!liveAnnualCacheNeedsRefreshV570(cached)||liveYearAnalyticsLoadingV570.has(year))return;
+  const request=loadLiveAllYearAnalyticsV570(year);
+  liveYearAnalyticsLoadingV570.set(year,request);
+  try{
+    const data=await request;
+    // Do not paint or cache a response taken before a known restore.
+    if(Number(data.restoreGeneration||0)<getLocalRestoreGenerationV347())return;
+    liveYearAnalyticsCacheV570.set(year,data);
+    writePersistentAnalyticsV539(LIVE_ALL_YEAR_ANALYTICS_CACHE_KEY_V570,data,year);
+    if(current())renderLiveYearAnalyticsV536(data);
+  }catch(e){
+    if(current()&&!cached)panel.innerHTML=`<div class="sub">读取失败：${escapeChangeLogHtmlV200(e.message||e)}</div>`;
+    else console.warn('Live 全年记录后台更新失败，继续显示缓存',e);
+  }finally{
+    liveYearAnalyticsLoadingV570.delete(year);
+    if(current())syncAnnualHistoryTitlesV541();
+  }
 }
 async function showLiveYearHistoryV536(){
-  const host=selectedLiveHost(),year=liveAnnualYearV545(),panel=document.getElementById('liveYearHistoryPanelV536'),btn=document.getElementById('liveYearHistoryBtnV538');if(!panel)return;
-  const monthly=document.getElementById('liveMonthlyList'),rollup=document.getElementById('liveMonthlyRollupV365');
+  const panel=document.getElementById('liveYearHistoryPanelV536'),btn=document.getElementById('liveYearHistoryBtnV538');if(!panel)return;
   if(liveYearModeOpenV541){closeLiveYearHistoryV541();return}
-  if(!host){alert('请先选择主播');return}if(!/^\d{4}$/.test(year)){alert('请输入正确年份');return}
   liveYearModeOpenV541=true;
-  panel.classList.remove('hidden');if(monthly)monthly.classList.add('hidden');if(rollup)rollup.classList.add('hidden');if(btn)btn.textContent='收起全年记录';syncAnnualHistoryTitlesV541();
-
-  const key=normalizeLiveHostKey(host)+'|'+year,currentTurnoverRevV539=turnoverRevisionNowV539();
-  let data=liveYearAnalyticsCacheV536.get(key)||null;
-  let cachedRevisionV546=Number(liveYearAnalyticsRevisionV539.get(key)||0);
-
-  // V54.7: persistent yearly cache is reusable even before startup sync has
-  // learned the current revision. Revision mismatch only triggers background refresh.
-  if(!data){
-    const entry=readPersistentAnalyticsEntryV546(LIVE_YEAR_ANALYTICS_CACHE_KEY_V539,key);
-    if(entry&&entry.data){
-      data=entry.data;
-      cachedRevisionV546=Number(entry.turnoverRevision||0);
-      liveYearAnalyticsCacheV536.set(key,data);
-      liveYearAnalyticsRevisionV539.set(key,cachedRevisionV546);
-    }
-  }
-
-  const hasCachedV546=Boolean(data);
-  if(hasCachedV546){
-    renderLiveYearAnalyticsV536(data,host,year);
-    syncAnnualHistoryTitlesV541();
-  }
-  const turnoverChangedV546=hasCachedV546&&currentTurnoverRevV539>0&&cachedRevisionV546>0&&cachedRevisionV546!==currentTurnoverRevV539;
-  if(hasCachedV546&&!turnoverChangedV546)return;
-
-  if(!hasCachedV546)panel.innerHTML='<div class="sub">正在读取主播全年记录…</div>';
-  try{
-    data=await loadLiveYearAnalyticsV536(host,year);
-    const freshRevisionV546=turnoverRevisionNowV539();
-    liveYearAnalyticsCacheV536.set(key,data);
-    liveYearAnalyticsRevisionV539.set(key,freshRevisionV546);
-    writePersistentAnalyticsV539(LIVE_YEAR_ANALYTICS_CACHE_KEY_V539,data,key);
-    if(liveYearModeOpenV541&&selectedLiveHost()===host&&liveAnnualYearV545()===year)renderLiveYearAnalyticsV536(data,host,year);
-  }catch(e){
-    if(!hasCachedV546)panel.innerHTML=`<div class="sub">读取失败：${escapeChangeLogHtmlV200(e.message||e)}</div>`;
-    else console.warn('Live 全年记录后台更新失败，继续显示缓存',e);
-  }finally{syncAnnualHistoryTitlesV541()}
+  panel.classList.remove('hidden');
+  document.getElementById('liveMonthlyList')?.classList.add('hidden');
+  document.getElementById('liveMonthlyRollupV365')?.classList.add('hidden');
+  if(btn)btn.textContent='收起全年记录';
+  syncAnnualHistoryTitlesV541();
+  await refreshLiveYearHistoryV570();
 }
 window.showLiveYearHistoryV536=showLiveYearHistoryV536;
 
@@ -5787,7 +5882,7 @@ function renderBackupRestoreStatusV234(state=getBackupRestoreStateV234()){
 function getBackupPayload(){
   return{
     system:"Lover Legend Sales System",
-    version:"5690",
+    version:"5710",
     createdAt:new Date().toISOString(),
     rows:dedupeRows(rows),
     commissionSettings:getCommissionSettings(),
@@ -5831,7 +5926,7 @@ async function backupAllData(){
     payload.backupIncludes={sales:true,fair:true,live:true,commission:true,closedMonths:true,commissionSnapshots:true,productLinks:true,salesChangeLogs:true,fairSessions:true,profitData:true,remarks:true,averageCost:true,minimumPrice:true,deliveryAndExtraFees:true,turnoverEntries:true};
     setBackupRestoreStateV234({type:"backup",status:"running",message:"正在生成 Backup 文件..."});
     const stamp=new Date().toISOString().replace(/[:T]/g,"-").slice(0,19);
-    const runtimeVersionV531=String(document.querySelector('.brand-title small')?.textContent||'V56.9').trim().replace(/[^A-Za-z0-9._-]/g,'_');
+    const runtimeVersionV531=String(document.querySelector('.brand-title small')?.textContent||'V57.1').trim().replace(/[^A-Za-z0-9._-]/g,'_');
     downloadFile(`Lover_Legend_Sales_${runtimeVersionV531}_Backup_${stamp}.json`,JSON.stringify(payload,null,2),"application/json;charset=utf-8");
     setBackupRestoreStateV234({type:"backup",status:"success",message:`Backup 完成：营业记录 ${payload.rows.length} 笔，销售卡 ${payload.productLinks.length} 笔，新增/修改历史 ${payload.salesChangeLogs.length} 笔。`});
     setSystemStoredAtV442(SYSTEM_BACKUP_AT_KEY_V442);
@@ -7412,10 +7507,23 @@ function annualBestDayFromAnalyticsCacheV553(type,name,year){
       if(!data)data=readPersistentAnalyticsV539(FAIR_ANALYTICS_CACHE_KEY_V539);
     }else{
       const subKey=key+'|'+y;
-      data=liveYearAnalyticsCacheV536.get(subKey)||readPersistentAnalyticsV539(LIVE_YEAR_ANALYTICS_CACHE_KEY_V539,subKey);
+      data=getLiveAnnualCacheV570(y)||readPersistentAnalyticsV539(LIVE_YEAR_ANALYTICS_CACHE_KEY_V539,subKey);
     }
   }catch(_){data=null}
   const list=Array.isArray(data?.rows)?data.rows:[];
+  if(type==='live'&&data?.allHosts===true){
+    const totals=new Map();
+    list.forEach(r=>{
+      const iso=displayToISO(r.date),amount=Number(r.amount||0);
+      if(normalizeLiveHostKey(r.location)!==key||iso.slice(0,4)!==y||amount<=0)return;
+      totals.set(iso,(totals.get(iso)||0)+amount);
+    });
+    let best=null;
+    [...totals.entries()].sort((a,b)=>a[0].localeCompare(b[0])).forEach(([iso,amount])=>{
+      if(!best||amount>best.amount)best={date:isoToDisplay(iso),amount};
+    });
+    return best;
+  }
   let best=null;
   list.forEach(r=>{
     const rkey=type==='fair'?normalizeFairLocationKey(r.location):normalizeLiveHostKey(r.location||name);
@@ -7500,6 +7608,7 @@ renderFairMonthlyList=function(){
 renderLiveMonthlyList=function(){
   const container=document.getElementById("liveMonthlyList"),totalEl=document.getElementById("liveSelectedHostTotal"),commissionTotalEl=document.getElementById("liveSelectedCommissionTotal"),titleEl=document.getElementById("liveMonthlyTitle"),totalLabelEl=document.getElementById("liveMonthlyTotalLabel"),commissionLabelEl=document.getElementById("liveMonthlyCommissionLabel");
   if(!container||!totalEl)return;
+  if(liveYearModeOpenV541)void refreshLiveYearHistoryV570();
   const liveMonth=getLiveSelectedMonth(),monthLabel=/^\d{4}-\d{2}$/.test(liveMonth)?`${liveMonth.slice(5,7)}-${liveMonth.slice(0,4)}`:"-";
   if(titleEl&&!liveYearModeOpenV541)titleEl.textContent=`${monthLabel} 销售记录`;if(totalLabelEl)totalLabelEl.textContent=`${monthLabel} 总销售额`;if(commissionLabelEl)commissionLabelEl.textContent=`${monthLabel} 总佣金`;
   const list=rows.filter(r=>r.type==="live"&&displayToISO(r.date).slice(0,7)===liveMonth&&Number(r.amount)>0).map(r=>{const rate=getLiveHostRate(r.location,r.date),amount=Number(r.amount||0);return{...r,displayHost:canonicalLiveHost(r.location),commissionRate:rate,commissionAmount:amount*rate/100}}).sort((a,b)=>a.displayHost.localeCompare(b.displayHost,"en",{sensitivity:"base"})||displayToISO(a.date).localeCompare(displayToISO(b.date)));
@@ -9207,6 +9316,7 @@ async function addTurnoverEntryV376(type){
     // total, while the server merges only the newly targeted entryId.
   }
   const ids=turnoverIdsV376(type),input=document.getElementById(ids.input),value=Math.round(toAmount(input?.value||0)*100)/100;if(!value||value<0){alert('请输入新一笔营业额');return false}
+  mobileKeyboardNavV571.dismissForAction();
   const ctx=turnoverContextV376(type),cached=getTurnoverEntryCacheV376(type,ctx.date,ctx.location);
   // V46.0: after an Apps Script timeout the optimistic entry intentionally
   // remains available for retry. If the user presses Save again with the same
@@ -9223,9 +9333,16 @@ async function addTurnoverEntryV376(type){
   setTurnoverSaveButtonV382(type,'saving');
   await nextUiPaintV566();
   const targetEntry=entries[entries.length-1]||null;
-  const ok=await commitTurnoverEntriesV376(type,entries,retrySameTimedOutEntry?'重试':'新增',{action:retrySameTimedOutEntry?'retried_entry':'added_entry',amount:value,entryId:String(targetEntry?.id||'')});
-  if(ok&&input){input.value='';clearTurnoverNewDraftV376(type);input.focus();setTurnoverSaveButtonV382(type,'saved')}else setTurnoverSaveButtonV382(type,'idle');
-  return ok;
+  try{
+    const ok=await commitTurnoverEntriesV376(type,entries,retrySameTimedOutEntry?'重试':'新增',{action:retrySameTimedOutEntry?'retried_entry':'added_entry',amount:value,entryId:String(targetEntry?.id||'')});
+    if(ok&&input){
+      input.value='';clearTurnoverNewDraftV376(type);
+      // V57.1: never reopen an iPhone/Android keyboard after an ACK.
+      if(!mobileKeyboardNavV571.isTouchMobile())input.focus();
+      setTurnoverSaveButtonV382(type,'saved');
+    }else setTurnoverSaveButtonV382(type,'idle');
+    return ok;
+  }finally{mobileKeyboardNavV571.recheck()}
 }
 async function editTurnoverEntryV376(type,id){
   if(turnoverWriteStateV382[type])return false;
@@ -9255,33 +9372,78 @@ updateLiveInputFromSelectedDate=function(){_updateLiveInputFromSelectedDateV376(
 try{localStorage.removeItem('lover_live_turnover_drafts_v332');localStorage.removeItem('lover_fair_turnover_drafts_v356')}catch(_){}
 ['dailyTurnoverNewV432','fairTurnoverNewV376','liveTurnoverNewV376'].forEach(id=>{const el=document.getElementById(id);if(el){const type=id.startsWith('daily')?'daily':id.startsWith('fair')?'fair':'live';el.addEventListener('input',()=>saveTurnoverNewDraftV376(type,el.value));el.addEventListener('change',()=>saveTurnoverNewDraftV376(type,el.value));el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addTurnoverEntryV376(type)}})}});
 
-/* ================= V56.1 mobile keyboard / bottom navigation =================
-   iOS/Android visual viewports can move position:fixed bottom navigation above
-   the software keyboard. Hide the navigation while a mobile form control is
-   actively being edited, then restore it after focus leaves / keyboard closes.
+/* ================= V57.1 mobile keyboard / bottom navigation =================
+   A focused field is NOT proof of an open software keyboard (especially iOS).
+   Use the visible viewport's actual height, with a per-width full-height
+   reference for browsers where the layout viewport also shrinks.
 */
-(function installMobileKeyboardNavV560(){
-  const root=document.documentElement;
-  const isTouchMobile=()=>window.matchMedia?.('(max-width: 760px)')?.matches&&(navigator.maxTouchPoints>0||'ontouchstart' in window);
-  const isEditable=el=>{
-    if(!el)return false;
+const mobileKeyboardNavV571=(()=>{
+  const root=document.documentElement,viewport=window.visualViewport;
+  const isTouchMobile=()=>{
+    const touch=navigator.maxTouchPoints>0||'ontouchstart' in window;
+    return touch&&!!(window.matchMedia?.('(pointer: coarse)')?.matches||window.matchMedia?.('(max-width: 760px)')?.matches);
+  };
+  const isKeyboardEditable=el=>{
+    if(!el||el.isConnected===false||el.disabled||el.readOnly||String(el.inputMode||'').toLowerCase()==='none')return false;
     if(el.isContentEditable)return true;
     const tag=String(el.tagName||'').toLowerCase();
-    if(tag==='textarea'||tag==='select')return true;
-    if(tag!=='input')return false;
-    return !['button','submit','reset','checkbox','radio','range','color','file','hidden'].includes(String(el.type||'text').toLowerCase());
+    if(tag==='textarea')return true;
+    return tag==='input'&&['text','search','tel','url','email','password','number'].includes(String(el.type||'text').toLowerCase());
   };
-  let blurTimer=0;
-  const sync=()=>{
+  let fullHeight=0,lastWidth=0,dismissedField=null,recheckSoon=0,recheckAfter=0;
+  function sync(){
     if(!isTouchMobile()){root.classList.remove('keyboard-open-v560');return}
+    const width=Number(window.innerWidth||root.clientWidth||0);
+    const layoutHeight=Math.max(Number(window.innerHeight||0),Number(root.clientHeight||0));
+    // Multiplying by scale avoids misclassifying ordinary pinch/auto zoom as a keyboard.
+    const visualHeight=Number(viewport?.height||0)*Number(viewport?.scale||1);
+    const visibleHeight=visualHeight>0?visualHeight:layoutHeight;
+    if(!visibleHeight||!width){root.classList.remove('keyboard-open-v560');return}
+    if(!lastWidth||Math.abs(width-lastWidth)>40)fullHeight=0;
+    lastWidth=width;
     const active=document.activeElement;
-    root.classList.toggle('keyboard-open-v560',isEditable(active));
-  };
-  document.addEventListener('focusin',()=>{clearTimeout(blurTimer);sync()},{passive:true});
-  document.addEventListener('focusout',()=>{clearTimeout(blurTimer);blurTimer=setTimeout(sync,180)},{passive:true});
-  window.visualViewport?.addEventListener('resize',sync,{passive:true});
-  window.visualViewport?.addEventListener('scroll',sync,{passive:true});
-  window.addEventListener('orientationchange',()=>setTimeout(sync,250),{passive:true});
+    if(dismissedField&&active!==dismissedField)dismissedField=null;
+    const editing=isKeyboardEditable(active)&&active!==dismissedField;
+    // Keep the reference while the keyboard animates. Never use focus alone.
+    fullHeight=Math.max(fullHeight,layoutHeight,Math.round(visibleHeight));
+    const threshold=Math.max(100,Math.min(150,fullHeight*0.18));
+    const obscured=fullHeight-visibleHeight;
+    root.classList.toggle('keyboard-open-v560',editing&&obscured>=threshold);
+    // An idle, fully visible viewport may have changed size (e.g. rotation,
+    // split screen). Rebase it only if the keyboard cannot still be covering it.
+    if(!editing&&Math.abs(layoutHeight-visibleHeight)<threshold&&obscured<threshold)fullHeight=Math.max(layoutHeight,visibleHeight);
+  }
+  function recheck(){
+    sync();
+    clearTimeout(recheckSoon);clearTimeout(recheckAfter);
+    // iOS can deliver focus/viewport updates after an animation or app resume.
+    recheckSoon=setTimeout(sync,80);
+    recheckAfter=setTimeout(sync,400);
+  }
+  function dismissForAction(){
+    if(!isTouchMobile())return;
+    const active=document.activeElement;
+    if(isKeyboardEditable(active)){
+      // Defend against Safari retaining focus after blur(); a deliberate new
+      // tap/focus below starts a fresh keyboard session normally.
+      dismissedField=active;
+      try{active.blur()}catch(_){}
+    }
+    recheck();
+  }
+  document.addEventListener('focusin',()=>{dismissedField=null;recheck()},{passive:true});
+  document.addEventListener('focusout',()=>{recheck()},{passive:true});
+  document.addEventListener('pointerdown',e=>{
+    if(isKeyboardEditable(e.target)){dismissedField=null;recheck()}
+  },{passive:true});
+  viewport?.addEventListener('resize',recheck,{passive:true});
+  viewport?.addEventListener('scroll',sync,{passive:true});
+  window.addEventListener('resize',recheck,{passive:true});
+  window.addEventListener('orientationchange',recheck,{passive:true});
+  window.addEventListener('pageshow',recheck,{passive:true});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)recheck()},{passive:true});
+  sync();
+  return {isTouchMobile,dismissForAction,recheck};
 })();
 
 // V39.9 save-card handoff: immediately repaint the selected day's profit from the saved result/cache.
@@ -9552,7 +9714,10 @@ const _saveProductLinksV450=saveProductLinksV206;
 saveProductLinksV206=async function(type,...args){
   if(SALES_MUTATION_LOCK_V450)return null;
   setSalesMutationLockV450(true,'保存中…');
-  try{return await _saveProductLinksV450(type,...args)}finally{setSalesMutationLockV450(false)}
+  try{
+    mobileKeyboardNavV571.dismissForAction();
+    return await _saveProductLinksV450(type,...args);
+  }finally{setSalesMutationLockV450(false);mobileKeyboardNavV571.recheck()}
 };
 window.saveProductLinksV206=saveProductLinksV206;
 
@@ -9633,12 +9798,12 @@ async function runSystemHealthCheckV442(userTriggered=false){
     if(/^\d{4}$/.test(year))loadYearInBackground(year).catch(()=>{});
   }
   try{
-    const data=await jsonp({action:'healthV443',clientVersion:'5690'},{timeoutMs:15000});
+    const data=await jsonp({action:'healthV443',clientVersion:'5710'},{timeoutMs:15000});
     if(!data?.ok)throw new Error(data?.message||'系统检查失败');
     const issues=[];
-    if(String(data.apiVersion||'')!=='5690')issues.push(`Frontend / API 版本不一致（Frontend 5690 / API ${data.apiVersion||'未知'}）`);
+    if(String(data.apiVersion||'')!=='5710')issues.push(`Frontend / API 版本不一致（Frontend 5710 / API ${data.apiVersion||'未知'}）`);
     (Array.isArray(data.issues)?data.issues:[]).forEach(x=>issues.push(String(x)));
-    const severe=Boolean(data.severe)||!data.sheetConnected||String(data.apiVersion||'')!=='5690';
+    const severe=Boolean(data.severe)||!data.sheetConnected||String(data.apiVersion||'')!=='5710';
     systemHealthStateV442={level:severe?'error':issues.length?'warning':'normal',issues,checked:true,data,expanded:false};
     renderSystemInformationV442(data);renderSystemHealthV442();
   }catch(e){

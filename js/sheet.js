@@ -2076,9 +2076,10 @@ async function loadFairAnalyticsV536(year){
   applyFairSessionRevisionV514(json.fairSessionRevision);
   return json;
 }
-async function loadLiveYearAnalyticsV536(host,year){
-  const json=await jsonp({action:"getLiveYearAnalyticsV536",host,year},{timeoutMs:30000});
+async function loadLiveAllYearAnalyticsV570(year){
+  const json=await jsonp({action:"getLiveAllYearAnalyticsV570",year:String(year)},{timeoutMs:30000});
   if(!json||!json.ok)throw new Error((json&&json.message)||"Live 全年记录读取失败");
+  if(json.allHosts!==true||String(json.year)!==String(year)||!Array.isArray(json.rows)||!Array.isArray(json.profits))throw new Error("Live 全年记录不完整");
   return json;
 }
 async function loadFairSessionsFromSheetV281(options={}){

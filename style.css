@@ -2997,14 +2997,13 @@ body{overflow-x:hidden;}
   .context-sync-status-v457{font-size:17px;letter-spacing:-.12px}
 }
 
-/* V46.0: while a cloud write is in flight, bottom navigation cannot switch pages. */
-.sales-mutation-lock-v450 .bottom-nav,.turnover-write-lock-v457 .bottom-nav{pointer-events:none;opacity:.62}
+/* V57.1: use the actual lock class set by setTurnoverWriteStateV382. */
+.sales-mutation-lock-v450 .bottom-nav,.turnover-write-lock-v458 .bottom-nav{pointer-events:none;opacity:.62}
 
-/* V56.7: prevent fixed bottom navigation from floating above mobile software keyboards. */
-@media (max-width:760px){
-  html.keyboard-open-v560 .bottom-nav{display:none!important}
-  html.keyboard-open-v560 .sales-draft-return-v429{display:none!important}
-}
+/* V57.1: JS sets this class only for a touch-device software keyboard.
+   Apply it in landscape too; the write lock affects interaction, not visibility. */
+html.keyboard-open-v560 .bottom-nav,
+html.keyboard-open-v560 .sales-draft-return-v429{display:none!important}
 
 
 /* V56.7 Fair average indicators */

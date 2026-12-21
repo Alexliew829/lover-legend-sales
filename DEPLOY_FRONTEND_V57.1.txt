@@ -1,0 +1,14 @@
+Lover Legend Sales V57.1 Frontend
+1. Apps Script Code.gs 先保存并重新部署至原 Web App URL（本次后端仅版本号）。
+2. GitHub Pages 只需覆盖运行文件：
+   index.html
+   style.css
+   js/app.js
+   js/update.js
+   sw.js
+   manifest.json
+   version.json
+   CHANGELOG.txt 可一并更新（版本记录）。
+3. 刷新一次，确保旧 Service Worker 缓存失效（保留本机资料，不要清除网站数据）。
+4. More / 系统健康检查 Frontend 5710 / API 5710。
+5. 测试 Sales / Fair / Live 新增营业额、保存草稿、更新草稿、确认销售；收起手机键盘后导航应恢复，保存未完成时仍禁止切页。
