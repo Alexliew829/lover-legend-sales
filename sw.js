@@ -1,4 +1,4 @@
-// Lover Legend Sales PWA Service Worker V57.1
+// Lover Legend Sales PWA Service Worker V57.2
 // OneSignal uses its own worker:
 // /push/onesignal/OneSignalSDKWorker.js
 

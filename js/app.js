@@ -1630,7 +1630,7 @@ async function saveFairSales(){const fairLocationValue=String(document.getElemen
   }
 }
 const ACTIVE_MONTH_STORAGE_KEY="lover_sales_active_month_v82";
-let systemState={currentMonth:monthISO(),closedMonths:[],closedYears:[],commissionSnapshots:{},dataVersion:"5710",restoreGeneration:0};
+let systemState={currentMonth:monthISO(),closedMonths:[],closedYears:[],commissionSnapshots:{},dataVersion:"5720",restoreGeneration:0};
 function saveActiveMonth(month){if(/^\d{4}-\d{2}$/.test(String(month||"")))localStorage.setItem(ACTIVE_MONTH_STORAGE_KEY,String(month))}
 function ensureWritableSelection(){return true}
 function updateReadOnlyMode(){
@@ -1647,7 +1647,7 @@ function sanitizeClosedMonthsClientV197(months,currentMonth){
   return [...new Set((Array.isArray(months)?months:[]).map(m=>String(m||"")).filter(m=>/^\d{4}-\d{2}$/.test(m)))]
     .filter(m=>m<current||(m===current&&isCurrentLastDay)).sort();
 }
-function applySystemState(state){if(state){systemState.currentMonth=state.currentMonth||monthISO();systemState.closedMonths=sanitizeClosedMonthsClientV197(state.closedMonths,systemState.currentMonth);systemState.closedYears=Array.isArray(state.closedYears)?state.closedYears.map(String):[];systemState.commissionSnapshots=state.commissionSnapshots||{};systemState.dataVersion=state.dataVersion||"5710";systemState.restoreGeneration=Math.max(0,Number(state.restoreGeneration||0));if(typeof applyRestoreGenerationV347==='function')applyRestoreGenerationV347(systemState.restoreGeneration)}updateReadOnlyMode()}
+function applySystemState(state){if(state){systemState.currentMonth=state.currentMonth||monthISO();systemState.closedMonths=sanitizeClosedMonthsClientV197(state.closedMonths,systemState.currentMonth);systemState.closedYears=Array.isArray(state.closedYears)?state.closedYears.map(String):[];systemState.commissionSnapshots=state.commissionSnapshots||{};systemState.dataVersion=state.dataVersion||"5720";systemState.restoreGeneration=Math.max(0,Number(state.restoreGeneration||0));if(typeof applyRestoreGenerationV347==='function')applyRestoreGenerationV347(systemState.restoreGeneration)}updateReadOnlyMode()}
 async function monthClose(){
   const m=selectedMonth();
   if(m!==systemState.currentMonth){alert("只能结算系统当前月份："+systemState.currentMonth);return}
@@ -5232,6 +5232,39 @@ async function toggleYearGrandTop5V553(){
 }
 window.toggleYearGrandTop5V553=toggleYearGrandTop5V553;
 
+// V57.2: use the selected month and calendar days, never sales-record days.
+function monthGrandCalendarDaysV572(month,today){
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month||''))||!/^\d{4}-\d{2}-\d{2}$/.test(String(today||'')))return 0;
+  const currentMonth=today.slice(0,7);
+  if(month>currentMonth)return 0;
+  if(month===currentMonth)return Number(today.slice(8,10));
+  const [year,number]=month.split('-').map(Number);
+  return new Date(year,number,0).getDate();
+}
+function renderMonthGrandMetricsV572(total,month=selectedMonth(),today=todayISO()){
+  const totalEl=document.getElementById('monthGrandTotal');
+  const averageEl=document.getElementById('monthGrandAverageV572');
+  const label=document.getElementById('monthGrandAverageLabelV572');
+  const metrics=document.getElementById('monthGrandMetricsV572');
+  const days=monthGrandCalendarDaysV572(month,today);
+  const totalText=money(total),averageText=days>0?money(total/days):'—';
+  if(totalEl)totalEl.textContent=totalText;
+  if(averageEl)averageEl.textContent=averageText;
+  if(label)label.textContent=days>0?`平均/天 · ${days}天`:'平均/天 · 0天';
+  if(metrics){
+    // Fit BOTH numbers with one shared size, using the longer formatted text.
+    metrics.style.setProperty('--month-grand-amount-fit-v572',String(Math.max(totalText.length,averageText.length,1)*0.62));
+    metrics.dataset.month=month;
+    metrics.dataset.today=today;
+  }
+}
+function refreshMonthGrandCalendarDayV572(){
+  const metrics=document.getElementById('monthGrandMetricsV572');
+  if(!metrics)return;
+  const month=selectedMonth(),today=todayISO();
+  if(metrics.dataset.month===month&&metrics.dataset.today===today)return;
+  renderMonthGrandMetricsV572(totalBy('daily','balakong','month')+totalBy('daily','belimbing','month')+totalBy('fair','','month')+totalBy('live','','month'),month,today);
+}
 function renderDashboard(){
   const bm=totalBy("daily","balakong","month"),blm=totalBy("daily","belimbing","month"),fm=totalBy("fair","","month"),lm=totalBy("live","","month");
   const by=totalBy("daily","balakong","year"),bly=totalBy("daily","belimbing","year"),fy=totalBy("fair","","year"),ly=totalBy("live","","year");
@@ -5245,7 +5278,7 @@ function renderDashboard(){
   const liveCommission=liveByHostThisMonth().reduce((sum,item)=>sum+item.commission,0);
   document.getElementById("liveCommissionLabel").textContent="本月总佣金";
   document.getElementById("liveCommissionTotal").textContent=money(liveCommission);
-  document.getElementById("monthGrandTotal").textContent=money(bm+blm+fm+lm); 
+  renderMonthGrandMetricsV572(bm+blm+fm+lm);
   renderMonthGrandHistoryV223();
   const year=String(document.getElementById("yearPicker")?.value||selectedYear()||"");
   const yearState=typeof window.getYearDataStateV528==="function"?window.getYearDataStateV528(year):{complete:true,current:true,loading:false,error:null};
@@ -5882,7 +5915,7 @@ function renderBackupRestoreStatusV234(state=getBackupRestoreStateV234()){
 function getBackupPayload(){
   return{
     system:"Lover Legend Sales System",
-    version:"5710",
+    version:"5720",
     createdAt:new Date().toISOString(),
     rows:dedupeRows(rows),
     commissionSettings:getCommissionSettings(),
@@ -5926,7 +5959,7 @@ async function backupAllData(){
     payload.backupIncludes={sales:true,fair:true,live:true,commission:true,closedMonths:true,commissionSnapshots:true,productLinks:true,salesChangeLogs:true,fairSessions:true,profitData:true,remarks:true,averageCost:true,minimumPrice:true,deliveryAndExtraFees:true,turnoverEntries:true};
     setBackupRestoreStateV234({type:"backup",status:"running",message:"正在生成 Backup 文件..."});
     const stamp=new Date().toISOString().replace(/[:T]/g,"-").slice(0,19);
-    const runtimeVersionV531=String(document.querySelector('.brand-title small')?.textContent||'V57.1').trim().replace(/[^A-Za-z0-9._-]/g,'_');
+    const runtimeVersionV531=String(document.querySelector('.brand-title small')?.textContent||'V57.2').trim().replace(/[^A-Za-z0-9._-]/g,'_');
     downloadFile(`Lover_Legend_Sales_${runtimeVersionV531}_Backup_${stamp}.json`,JSON.stringify(payload,null,2),"application/json;charset=utf-8");
     setBackupRestoreStateV234({type:"backup",status:"success",message:`Backup 完成：营业记录 ${payload.rows.length} 笔，销售卡 ${payload.productLinks.length} 笔，新增/修改历史 ${payload.salesChangeLogs.length} 笔。`});
     setSystemStoredAtV442(SYSTEM_BACKUP_AT_KEY_V442);
@@ -6083,7 +6116,11 @@ setTimeout(checkRemoteRestoreMaintenanceV345,1500);
 // V53.5 CLEAN: 15s is sufficient for remote Restore safety and cuts idle Apps Script probes by 67%.
 setInterval(checkRemoteRestoreMaintenanceV345,15000);
 
-let lastObservedSystemMonth=monthISO();setInterval(()=>{const nowMonth=monthISO();if(nowMonth!==lastObservedSystemMonth){lastObservedSystemMonth=nowMonth;systemState.currentMonth=nowMonth;document.getElementById("monthPicker").value=nowMonth;document.getElementById("yearPicker").value=nowMonth.slice(0,4);renderAll();updateReadOnlyMode();loadFromSheet({force:true})}},60000);
+let lastObservedSystemMonth=monthISO();setInterval(()=>{const nowMonth=monthISO();if(nowMonth!==lastObservedSystemMonth){lastObservedSystemMonth=nowMonth;systemState.currentMonth=nowMonth;document.getElementById("monthPicker").value=nowMonth;document.getElementById("yearPicker").value=nowMonth.slice(0,4);renderAll();updateReadOnlyMode();loadFromSheet({force:true})}else refreshMonthGrandCalendarDayV572()},60000);
+// Recheck the calendar denominator immediately after resuming a suspended app.
+// No extra cloud probe, cache write or business-data revision is needed.
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshMonthGrandCalendarDayV572()});
+window.addEventListener('pageshow',refreshMonthGrandCalendarDayV572);
 
 /* ================= V29.9 Sales Card transaction integrity / instant cache ================= */
 function salesCardHasUserDataV241(card){
@@ -9798,12 +9835,12 @@ async function runSystemHealthCheckV442(userTriggered=false){
     if(/^\d{4}$/.test(year))loadYearInBackground(year).catch(()=>{});
   }
   try{
-    const data=await jsonp({action:'healthV443',clientVersion:'5710'},{timeoutMs:15000});
+    const data=await jsonp({action:'healthV443',clientVersion:'5720'},{timeoutMs:15000});
     if(!data?.ok)throw new Error(data?.message||'系统检查失败');
     const issues=[];
-    if(String(data.apiVersion||'')!=='5710')issues.push(`Frontend / API 版本不一致（Frontend 5710 / API ${data.apiVersion||'未知'}）`);
+    if(String(data.apiVersion||'')!=='5720')issues.push(`Frontend / API 版本不一致（Frontend 5720 / API ${data.apiVersion||'未知'}）`);
     (Array.isArray(data.issues)?data.issues:[]).forEach(x=>issues.push(String(x)));
-    const severe=Boolean(data.severe)||!data.sheetConnected||String(data.apiVersion||'')!=='5710';
+    const severe=Boolean(data.severe)||!data.sheetConnected||String(data.apiVersion||'')!=='5720';
     systemHealthStateV442={level:severe?'error':issues.length?'warning':'normal',issues,checked:true,data,expanded:false};
     renderSystemInformationV442(data);renderSystemHealthV442();
   }catch(e){

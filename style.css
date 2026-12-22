@@ -3037,3 +3037,28 @@ html.keyboard-open-v560 .sales-draft-return-v429{display:none!important}
     gap:4px !important;
   }
 }
+
+/* V57.2 Home: the monthly total and per-calendar-day average share one font size.
+   The fit factor is based on the longer formatted amount; no clipping or
+   independent right-column shrinking on narrow phone screens. */
+#page-home .month-grand-metrics-v572{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;
+  width:100%;min-width:0;align-items:stretch;text-align:left;
+  container-type:inline-size;
+}
+#page-home .month-grand-metric-v572{min-width:0;text-align:left}
+#page-home .month-grand-average-v572{border-left:1px solid #d6ba5c;padding-left:10px}
+#page-home .month-grand-metric-v572 .name{
+  text-align:left;white-space:nowrap;font-size:clamp(12px,3.5vw,17px);
+  margin-bottom:8px;line-height:1.2;
+}
+#page-home .month-grand-metric-v572 .amount{
+  font-size:clamp(15px,5.4vw,32px);line-height:1.15;white-space:nowrap;
+  text-align:left;font-weight:900;font-variant-numeric:tabular-nums;
+}
+@supports (width:1cqi){
+  #page-home .month-grand-metric-v572 .amount{
+    font-size:min(32px,calc((50cqi - 16px) / var(--month-grand-amount-fit-v572,5.6)));
+  }
+}
+#page-home .month-grand-average-v572 .amount{color:#166534}
