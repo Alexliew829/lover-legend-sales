@@ -8,10 +8,10 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <title>Lover Sales</title>
-<link rel="manifest" href="manifest.json?v=57.2">
+<link rel="manifest" href="manifest.json?v=57.3">
 <link rel="preconnect" href="https://script.google.com">
 <link rel="preconnect" href="https://script.googleusercontent.com">
-<link rel="stylesheet" href="style.css?v=57.2">
+<link rel="stylesheet" href="style.css?v=57.3">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 
 
@@ -693,7 +693,7 @@ document.addEventListener("DOMContentLoaded",()=>setTimeout(()=>refreshRegistere
 <header class="top">
   <div class="brand">
     <img src="images/logo.png" class="logo" alt="Lover Legend">
-    <div class="brand-title">Lover Legend<br>Sales <small>V57.2</small></div>
+    <div class="brand-title">Lover Legend<br>Sales <small>V57.3</small></div>
     <img src="images/Logo2.jpg" class="seal" alt="Lover Legend">
   </div>
 </header>
@@ -835,7 +835,8 @@ document.addEventListener("DOMContentLoaded",()=>setTimeout(()=>refreshRegistere
         <div id="liveHomeTop3" class="top3-panel hidden"></div>
       </div>
 
-      <div class="box total highlight month-grand-toggle" onclick="toggleMonthGrandHistoryV223()" role="button" tabindex="0">
+      <div class="box total highlight month-grand-toggle" onclick="toggleMonthGrandHistoryV223()">
+        <div role="button" tabindex="0" aria-label="本月总营业额明细" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMonthGrandHistoryV223()}">
         <div id="monthGrandMetricsV572" class="month-grand-metrics-v572">
           <div class="month-grand-metric-v572">
             <div class="name">本月总营业额 <span id="monthGrandHistoryArrow">▼</span></div>
@@ -847,7 +848,10 @@ document.addEventListener("DOMContentLoaded",()=>setTimeout(()=>refreshRegistere
           </div>
         </div>
         <div class="sub">Balakong 本月 + Belimbing 本月 + Fair 本月 + Live 本月</div>
+        </div>
         <div id="monthGrandHistory" class="month-grand-history hidden" onclick="event.stopPropagation()"></div>
+        <button type="button" id="monthAverageTop5BtnV573" class="top3-toggle-btn" aria-controls="monthAverageTop5V573" aria-expanded="false" onclick="event.stopPropagation();toggleTop3('monthAverageTop5V573',this)">🏆 平均/天 Top 5</button>
+        <div id="monthAverageTop5V573" class="top3-panel hidden" onclick="event.stopPropagation()"></div>
       </div>
     </div>
   </div>
@@ -1182,7 +1186,7 @@ document.addEventListener("DOMContentLoaded",()=>setTimeout(()=>refreshRegistere
   <div id="notificationDetail" class="notification-detail notification-subscription-id" aria-live="polite"></div>
           <button type="button" id="copySubscriptionIdBtn" class="notification-copy-id-btn" onclick="copyLoverSubscriptionId()" style="display:none;">📋 复制 Subscription ID</button>
   <div id="notificationLastSend" class="notification-last-send">最近通知：尚未测试</div>
-  <div id="notificationRegistered" class="notification-registered">设备登记：V57.2 正在建立真实设备清单…</div>
+  <div id="notificationRegistered" class="notification-registered">设备登记：V57.3 正在建立真实设备清单…</div>
   <button type="button" class="notification-reregister-btn" onclick="forceRegisterLoverSalesSubscription()">🔄 重新登记此设备</button>
   <button id="notificationEnableBtn" type="button" class="notification-enable-btn" onclick="enableLoverSalesNotifications()">🔔 开启销售通知</button>
 </div>
@@ -1256,7 +1260,7 @@ document.addEventListener("DOMContentLoaded",()=>setTimeout(()=>refreshRegistere
 <div class="card system-info-card-v442">
   <h2>系统资料 / System Information</h2>
   <div class="system-info-grid-v442">
-    <div><span>版本</span><b>V57.2</b></div>
+    <div><span>版本</span><b>V57.3</b></div>
     <div><span>API版本</span><b id="systemInfoApiV442">检查中…</b></div>
     <div><span>Revision（上次 → 当前）</span><b>910 → 930</b></div>
     <div><span>储存方式</span><b>Google Sheet 自动同步</b></div>
@@ -1308,10 +1312,10 @@ document.addEventListener("DOMContentLoaded",()=>setTimeout(()=>refreshRegistere
     if(appLoadPromise)return appLoadPromise;
     // Download all business scripts in parallel; async=false preserves execution order.
     appLoadPromise=loadScriptsInOrder([
-      "js/utils.js?v=57.2",
-      "js/sheet.js?v=57.2",
-      "js/app.js?v=57.2",
-      "js/update.js?v=57.2"
+      "js/utils.js?v=57.3",
+      "js/sheet.js?v=57.3",
+      "js/app.js?v=57.3",
+      "js/update.js?v=57.3"
     ]).catch(error=>{
         console.error(error);
         const status=document.getElementById("syncStatus");

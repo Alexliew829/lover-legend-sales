@@ -1,0 +1,7 @@
+Lover Legend Sales V57.3 Frontend
+1. 先完成 Apps Script Code.gs 更新及原 Web App 重新部署。
+2. GitHub Pages 覆盖以下运行文件：index.html、js/app.js、js/update.js、sw.js、manifest.json、version.json。
+3. CHANGELOG.txt 可一并替换；style.css、js/sheet.js 及其余文件无需替换。
+4. 刷新一次，确认新版 Service Worker 接管（不要清除网站数据）。
+5. More / 系统健康检查 Frontend 5730 / API 5730。
+6. Home 黄色总营业额卡点击「平均/天 Top 5」，验证全部历史日期、日期/星期和金额；切页收起；原营业额卡点击仍可展开每日明细。

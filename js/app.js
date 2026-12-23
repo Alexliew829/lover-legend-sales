@@ -111,6 +111,7 @@ function showPage(name,el){
     alert("请先储存"+pending.join("和")+"，才能离开 More 页面。");
     return false;
   }
+  if(currentName==="home"&&name!=="home")closeAverageDayTop5V573();
   document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
   document.getElementById("page-"+name).classList.add("active");
   document.querySelectorAll(".nav-item").forEach(n=>n.classList.remove("active"));
@@ -163,6 +164,83 @@ function weekdayZh(displayDate){
   return ["星期日","星期一","星期二","星期三","星期四","星期五","星期六"][d.getDay()];
 }
 
+// V57.3: daily month-to-date averages, grouped by actual calendar date.
+function calculateAverageDayTop5V573(list,today,monthFilter=""){
+  const months=new Map();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(today||"")))return [];
+  for(const row of list){
+    if(!(row.type==="daily"&&(row.company==="balakong"||row.company==="belimbing")||row.type==="fair"||row.type==="live"))continue;
+    const match=/^(\d{2})-(\d{2})-(\d{4})$/.exec(String(row.date||""));
+    if(!match)continue;
+    const iso=match[3]+"-"+match[2]+"-"+match[1],month=iso.slice(0,7),day=Number(match[1]);
+    const monthNumber=Number(match[2]),year=Number(match[3]);
+    if(monthNumber<1||monthNumber>12||day<1||day>new Date(year,monthNumber,0).getDate()||iso>today||(monthFilter&&month!==monthFilter))continue;
+    const amount=Number(row.amount||0);
+    if(!Number.isFinite(amount))continue;
+    if(!months.has(month))months.set(month,new Array(32).fill(0));
+    months.get(month)[day]+=Math.round(amount*100);
+  }
+  const candidates=[];
+  months.forEach((daily,month)=>{
+    const [year,number]=month.split("-").map(Number);
+    const last=month===today.slice(0,7)?Number(today.slice(8,10)):new Date(year,number,0).getDate();
+    let cents=0;
+    for(let day=1;day<=last;day++){
+      cents+=daily[day];
+      const averageCents=Math.round(cents/day);
+      if(averageCents<=0)continue;
+      const dd=String(day).padStart(2,"0");
+      candidates.push({iso:month+"-"+dd,date:dd+"-"+month.slice(5,7)+"-"+month.slice(0,4),amount:averageCents/100});
+    }
+  });
+  return candidates.sort((a,b)=>b.amount-a.amount||b.iso.localeCompare(a.iso)).slice(0,5).map(({date,amount})=>({date,amount}));
+}
+
+const AVERAGE_DAY_PANEL_V573="monthAverageTop5V573";
+let averageDayCheckQueuedV573=false,averageDayLastAttemptV573=0,averageDayCheckErrorV573=false;
+function isAverageDayOpenV573(){
+  const panel=document.getElementById(AVERAGE_DAY_PANEL_V573);
+  return !!panel&&!panel.classList.contains("hidden");
+}
+function closeAverageDayTop5V573(){
+  const panel=document.getElementById(AVERAGE_DAY_PANEL_V573),btn=document.getElementById("monthAverageTop5BtnV573");
+  if(panel)panel.classList.add("hidden");
+  if(btn){btn.classList.remove("active");btn.setAttribute("aria-expanded","false");}
+}
+function averageDayCacheV573(data=readHistoricalHighsCache()){
+  const avg=data&&data.averageDay;
+  return avg&&Array.isArray(avg.top5)&&/^\d{4}-\d{2}-\d{2}$/.test(String(avg.asOf||""))?avg:null;
+}
+function averageDayNeedsCheckV573(data=readHistoricalHighsCache()){
+  const avg=averageDayCacheV573(data);
+  const revision=typeof getLocalDataRevision==="function"?getLocalDataRevision():0;
+  const generation=typeof systemState!=="undefined"?Number(systemState.restoreGeneration||0):0;
+  return !avg||avg.asOf!==todayISO()||Number(avg.dataRevision||0)<revision||Number(avg.restoreGeneration||0)<generation||!avg.checkedAt||Date.now()-Date.parse(avg.checkedAt)>=300000;
+}
+function scheduleAverageDayCheckV573(){
+  if(!isAverageDayOpenV573()||document.hidden||averageDayCheckQueuedV573||historicalHighsPromise||!averageDayNeedsCheckV573())return;
+  averageDayCheckQueuedV573=true;
+  // Shared, read-only history endpoint. Debounce multiple save/sync renders.
+  const wait=Math.max(0,5000-(Date.now()-averageDayLastAttemptV573));
+  setTimeout(()=>{
+    const run=()=>{
+      averageDayCheckQueuedV573=false;
+      if(isAverageDayOpenV573()&&!document.hidden&&averageDayNeedsCheckV573())ensureHistoricalHighs().catch(()=>{});
+    };
+    if(typeof requestIdleCallback==="function")requestIdleCallback(run,{timeout:5000});
+    else setTimeout(run,1800);
+  },wait);
+}
+function renderAverageDayTop5V573(){
+  if(!isAverageDayOpenV573())return;
+  const cached=averageDayCacheV573();
+  // First open may only have some months locally. Treat the local ranking as
+  // provisional until the all-history response arrives.
+  const list=cached?cached.top5:calculateAverageDayTop5V573(dedupeRows(rows),todayISO());
+  renderTop3List(AVERAGE_DAY_PANEL_V573,list,"averageDay");
+  scheduleAverageDayCheckV573();
+}
+
 const HISTORY_HIGH_CACHE_KEY="lover_sales_history_high_v174";
 let historicalHighsMemory=null;
 let historicalHighsPromise=null;
@@ -189,9 +267,15 @@ function mergeHistoricalHighsV331(localData,cloudData){
     const cloud=cloudData&&cloudData.highs?cloudData.highs[kind]:null;
     highs[kind]=Number(cloud&&cloud.amount||0)>Number(local&&local.amount||0)?cloud:(local||cloud||null);
   });
+  const previousAverage=averageDayCacheV573(localData),incomingAverage=averageDayCacheV573(cloudData);
+  const acceptAverage=incomingAverage&&(!previousAverage||
+    Number(incomingAverage.restoreGeneration||0)>Number(previousAverage.restoreGeneration||0)||
+    (Number(incomingAverage.restoreGeneration||0)===Number(previousAverage.restoreGeneration||0)&&
+     Number(incomingAverage.dataRevision||0)>=Number(previousAverage.dataRevision||0)&&incomingAverage.asOf>=previousAverage.asOf));
   return{
     ok:true,
     highs,
+    averageDay:acceptAverage?{...incomingAverage,checkedAt:new Date().toISOString()}:previousAverage,
     top5:cloudData&&cloudData.top5?cloudData.top5:(localData&&localData.top5?localData.top5:null),
     dataRevision:Number(cloudData&&cloudData.dataRevision||localData&&localData.dataRevision||0),
     cloudChecked:true,
@@ -207,6 +291,7 @@ function saveHistoricalHighsCache(data){
 }
 
 function historicalKindForPanel(elId){
+  if(elId===AVERAGE_DAY_PANEL_V573)return "averageDay";
   if(elId==="balakongTop3")return "balakong";
   if(elId==="belimbingTop3")return "belimbing";
   if(elId==="fairHomeTop3"||elId==="fairPageTop3")return "fair";
@@ -215,11 +300,12 @@ function historicalKindForPanel(elId){
 }
 
 function historyRecordHtml(record,kind,state="ready"){
+  const label=kind==="averageDay"?"🏆 历史最高平均/天":"🏆 历史最高额";
   if(state==="loading"||state==="checking"){
-    return '<div class="history-record history-loading"><span>🏆 历史最高额</span><small>正在后台核对…</small></div>';
+    return `<div class="history-record history-loading"><span>${label}</span><small>正在后台核对…</small></div>`;
   }
   if(!record||!Number(record.amount||0)){
-    return '<div class="history-record"><span>🏆 历史最高额</span><small>暂无历史记录</small></div>';
+    return `<div class="history-record"><span>${label}</span><small>暂无历史记录</small></div>`;
   }
   const weekday=weekdayZh(record.date);
   let detail="";
@@ -227,14 +313,15 @@ function historyRecordHtml(record,kind,state="ready"){
   else if(kind==="live")detail=`${canonicalLiveHost(record.location||"")||"未注明主播"} · ${record.date} · ${weekday}`;
   else detail=`${record.date} · ${weekday}`;
   return `<div class="history-record">
-    <div class="history-record-left"><span class="history-record-label">🏆 历史最高额</span><span class="history-record-detail">${detail}</span></div>
+    <div class="history-record-left"><span class="history-record-label">${label}</span><span class="history-record-detail">${detail}</span></div>
     <strong>RM${money(record.amount)}</strong>
   </div>`;
 }
 
 function currentTopAmountForPanel(elId){
   let list=[];
-  if(elId==="balakongTop3")list=top3RowsForMonth("daily",selectedMonth(),"balakong");
+  if(elId===AVERAGE_DAY_PANEL_V573)list=calculateAverageDayTop5V573(dedupeRows(rows),todayISO(),selectedMonth());
+  else if(elId==="balakongTop3")list=top3RowsForMonth("daily",selectedMonth(),"balakong");
   else if(elId==="belimbingTop3")list=top3RowsForMonth("daily",selectedMonth(),"belimbing");
   else if(elId==="fairHomeTop3")list=top3RowsForMonth("fair",selectedMonth());
   else if(elId==="liveHomeTop3")list=top3RowsForMonth("live",selectedMonth());
@@ -256,6 +343,15 @@ function renderHistoricalRecordForPanel(elId,state="ready"){
   if(!host)return;
   const kind=historicalKindForPanel(elId);
   const data=readHistoricalHighsCache();
+  if(kind==="averageDay"){
+    if(!isAverageDayOpenV573())return;
+    const avg=averageDayCacheV573(data);
+    const stale=averageDayNeedsCheckV573(data);
+    const status=stale?`<div class="top3-empty" role="status">${averageDayCheckErrorV573?"全部历史核对失败 · 显示上次或本机记录":"正在后台核对全部历史…"}</div>`:"";
+    const record=avg&&avg.top5[0];
+    host.innerHTML=avg?historyRecordHtml(record,kind)+recordGapHtml(record,elId)+status:averageDayCheckErrorV573?historyRecordHtml(null,kind)+status:historyRecordHtml(null,kind,"checking");
+    return;
+  }
   if(!data){
     host.innerHTML=historyRecordHtml(null,kind,state==="ready"?"checking":state);
     return;
@@ -267,6 +363,7 @@ function renderHistoricalRecordForPanel(elId,state="ready"){
 function renderAllVisibleHistoricalRecords(){
   ["balakongTop3","belimbingTop3","fairHomeTop3","liveHomeTop3"]
     .forEach(id=>renderHistoricalRecordForPanel(id));
+  if(isAverageDayOpenV573())renderHistoricalRecordForPanel(AVERAGE_DAY_PANEL_V573);
 }
 
 async function ensureHistoricalHighs(){
@@ -275,7 +372,11 @@ async function ensureHistoricalHighs(){
   if(historicalHighsPromise)return historicalHighsPromise;
   if(typeof jsonp!=="function")return null;
   const checkedAt=cached&&cached.checkedAt?Date.parse(cached.checkedAt):0;
-  if(cached&&cached.top5&&checkedAt&&Date.now()-checkedAt<300000)return cached;
+  if(cached&&cached.top5&&checkedAt&&Date.now()-checkedAt<300000&&(!isAverageDayOpenV573()||!averageDayNeedsCheckV573(cached)))return cached;
+  if(isAverageDayOpenV573()){
+    averageDayLastAttemptV573=Date.now();
+    averageDayCheckErrorV573=false;
+  }
 
   if(!cached)["balakongTop3","belimbingTop3","fairHomeTop3","liveHomeTop3"]
     .forEach(id=>renderHistoricalRecordForPanel(id,"checking"));
@@ -289,6 +390,7 @@ async function ensureHistoricalHighs(){
       // Only a genuinely higher cloud record changes what the user sees.
       const merged=mergeHistoricalHighsV331(readHistoricalHighsCache(),data);
       saveHistoricalHighsCache(merged);
+      averageDayCheckErrorV573=!averageDayCacheV573(data);
       renderBusinessTop3();
       renderFairPageTop3();
       renderLivePageTop3();
@@ -297,10 +399,13 @@ async function ensureHistoricalHighs(){
     throw new Error((data&&data.message)||"历史纪录读取失败");
   }).catch(err=>{
     console.warn("Historical highs:",err);
+    averageDayCheckErrorV573=true;
     renderAllVisibleHistoricalRecords();
     return null;
   }).finally(()=>{
     historicalHighsPromise=null;
+    const avg=averageDayCacheV573();
+    if(!averageDayCheckErrorV573&&avg&&typeof getLocalDataRevision==="function"&&Number(avg.dataRevision||0)<getLocalDataRevision())scheduleAverageDayCheckV573();
   });
   return historicalHighsPromise;
 }
@@ -354,6 +459,7 @@ function renderBusinessTop3(){
   renderTop3List("belimbingTop3",top5RowsAllHistoryV423("belimbing","daily","belimbing"),"daily");
   renderTop3List("fairHomeTop3",top5RowsAllHistoryV423("fair","fair"),"fair");
   renderTop3List("liveHomeTop3",top5RowsAllHistoryV423("live","live"),"live");
+  renderAverageDayTop5V573();
 }
 function renderFairPageTop3(){
   renderTop3List("fairPageTop3",top5RowsAllHistoryV423("fair","fair"),"fair");
@@ -367,6 +473,11 @@ function toggleTop3(id,btn){
   const show=panel.classList.contains("hidden");
   panel.classList.toggle("hidden",!show);
   if(btn)btn.classList.toggle("active",show);
+  if(id===AVERAGE_DAY_PANEL_V573){
+    if(btn)btn.setAttribute("aria-expanded",String(show));
+    if(show){averageDayLastAttemptV573=0;renderAverageDayTop5V573();}
+    return;
+  }
   if(show){
     if(id==="fairPageTop3")renderFairPageTop3();
     else if(id==="livePageTop3")renderLivePageTop3();
@@ -1630,7 +1741,7 @@ async function saveFairSales(){const fairLocationValue=String(document.getElemen
   }
 }
 const ACTIVE_MONTH_STORAGE_KEY="lover_sales_active_month_v82";
-let systemState={currentMonth:monthISO(),closedMonths:[],closedYears:[],commissionSnapshots:{},dataVersion:"5720",restoreGeneration:0};
+let systemState={currentMonth:monthISO(),closedMonths:[],closedYears:[],commissionSnapshots:{},dataVersion:"5730",restoreGeneration:0};
 function saveActiveMonth(month){if(/^\d{4}-\d{2}$/.test(String(month||"")))localStorage.setItem(ACTIVE_MONTH_STORAGE_KEY,String(month))}
 function ensureWritableSelection(){return true}
 function updateReadOnlyMode(){
@@ -1647,7 +1758,7 @@ function sanitizeClosedMonthsClientV197(months,currentMonth){
   return [...new Set((Array.isArray(months)?months:[]).map(m=>String(m||"")).filter(m=>/^\d{4}-\d{2}$/.test(m)))]
     .filter(m=>m<current||(m===current&&isCurrentLastDay)).sort();
 }
-function applySystemState(state){if(state){systemState.currentMonth=state.currentMonth||monthISO();systemState.closedMonths=sanitizeClosedMonthsClientV197(state.closedMonths,systemState.currentMonth);systemState.closedYears=Array.isArray(state.closedYears)?state.closedYears.map(String):[];systemState.commissionSnapshots=state.commissionSnapshots||{};systemState.dataVersion=state.dataVersion||"5720";systemState.restoreGeneration=Math.max(0,Number(state.restoreGeneration||0));if(typeof applyRestoreGenerationV347==='function')applyRestoreGenerationV347(systemState.restoreGeneration)}updateReadOnlyMode()}
+function applySystemState(state){if(state){systemState.currentMonth=state.currentMonth||monthISO();systemState.closedMonths=sanitizeClosedMonthsClientV197(state.closedMonths,systemState.currentMonth);systemState.closedYears=Array.isArray(state.closedYears)?state.closedYears.map(String):[];systemState.commissionSnapshots=state.commissionSnapshots||{};systemState.dataVersion=state.dataVersion||"5730";systemState.restoreGeneration=Math.max(0,Number(state.restoreGeneration||0));if(typeof applyRestoreGenerationV347==='function')applyRestoreGenerationV347(systemState.restoreGeneration)}updateReadOnlyMode()}
 async function monthClose(){
   const m=selectedMonth();
   if(m!==systemState.currentMonth){alert("只能结算系统当前月份："+systemState.currentMonth);return}
@@ -5262,8 +5373,9 @@ function refreshMonthGrandCalendarDayV572(){
   const metrics=document.getElementById('monthGrandMetricsV572');
   if(!metrics)return;
   const month=selectedMonth(),today=todayISO();
-  if(metrics.dataset.month===month&&metrics.dataset.today===today)return;
+  if(metrics.dataset.month===month&&metrics.dataset.today===today){scheduleAverageDayCheckV573();return;}
   renderMonthGrandMetricsV572(totalBy('daily','balakong','month')+totalBy('daily','belimbing','month')+totalBy('fair','','month')+totalBy('live','','month'),month,today);
+  renderAverageDayTop5V573();
 }
 function renderDashboard(){
   const bm=totalBy("daily","balakong","month"),blm=totalBy("daily","belimbing","month"),fm=totalBy("fair","","month"),lm=totalBy("live","","month");
@@ -5915,7 +6027,7 @@ function renderBackupRestoreStatusV234(state=getBackupRestoreStateV234()){
 function getBackupPayload(){
   return{
     system:"Lover Legend Sales System",
-    version:"5720",
+    version:"5730",
     createdAt:new Date().toISOString(),
     rows:dedupeRows(rows),
     commissionSettings:getCommissionSettings(),
@@ -5959,7 +6071,7 @@ async function backupAllData(){
     payload.backupIncludes={sales:true,fair:true,live:true,commission:true,closedMonths:true,commissionSnapshots:true,productLinks:true,salesChangeLogs:true,fairSessions:true,profitData:true,remarks:true,averageCost:true,minimumPrice:true,deliveryAndExtraFees:true,turnoverEntries:true};
     setBackupRestoreStateV234({type:"backup",status:"running",message:"正在生成 Backup 文件..."});
     const stamp=new Date().toISOString().replace(/[:T]/g,"-").slice(0,19);
-    const runtimeVersionV531=String(document.querySelector('.brand-title small')?.textContent||'V57.2').trim().replace(/[^A-Za-z0-9._-]/g,'_');
+    const runtimeVersionV531=String(document.querySelector('.brand-title small')?.textContent||'V57.3').trim().replace(/[^A-Za-z0-9._-]/g,'_');
     downloadFile(`Lover_Legend_Sales_${runtimeVersionV531}_Backup_${stamp}.json`,JSON.stringify(payload,null,2),"application/json;charset=utf-8");
     setBackupRestoreStateV234({type:"backup",status:"success",message:`Backup 完成：营业记录 ${payload.rows.length} 笔，销售卡 ${payload.productLinks.length} 笔，新增/修改历史 ${payload.salesChangeLogs.length} 笔。`});
     setSystemStoredAtV442(SYSTEM_BACKUP_AT_KEY_V442);
@@ -9835,12 +9947,12 @@ async function runSystemHealthCheckV442(userTriggered=false){
     if(/^\d{4}$/.test(year))loadYearInBackground(year).catch(()=>{});
   }
   try{
-    const data=await jsonp({action:'healthV443',clientVersion:'5720'},{timeoutMs:15000});
+    const data=await jsonp({action:'healthV443',clientVersion:'5730'},{timeoutMs:15000});
     if(!data?.ok)throw new Error(data?.message||'系统检查失败');
     const issues=[];
-    if(String(data.apiVersion||'')!=='5720')issues.push(`Frontend / API 版本不一致（Frontend 5720 / API ${data.apiVersion||'未知'}）`);
+    if(String(data.apiVersion||'')!=='5730')issues.push(`Frontend / API 版本不一致（Frontend 5730 / API ${data.apiVersion||'未知'}）`);
     (Array.isArray(data.issues)?data.issues:[]).forEach(x=>issues.push(String(x)));
-    const severe=Boolean(data.severe)||!data.sheetConnected||String(data.apiVersion||'')!=='5720';
+    const severe=Boolean(data.severe)||!data.sheetConnected||String(data.apiVersion||'')!=='5730';
     systemHealthStateV442={level:severe?'error':issues.length?'warning':'normal',issues,checked:true,data,expanded:false};
     renderSystemInformationV442(data);renderSystemHealthV442();
   }catch(e){
