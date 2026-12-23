@@ -111,7 +111,7 @@ function showPage(name,el){
     alert("请先储存"+pending.join("和")+"，才能离开 More 页面。");
     return false;
   }
-  if(currentName==="home"&&name!=="home"){closeAverageDayTop5V573();closeYearTurnoverGraphV575();}
+  if(currentName==="home"&&name!=="home"){closeAverageDayTop5V573();closeMonthTotalTop5V576();closeYearTurnoverGraphV575();}
   document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
   document.getElementById("page-"+name).classList.add("active");
   document.querySelectorAll(".nav-item").forEach(n=>n.classList.remove("active"));
@@ -195,6 +195,52 @@ function calculateAverageDayTop5V574(list,today,monthFilter=""){
   return candidates.sort((a,b)=>b.amount-a.amount||b.iso.localeCompare(a.iso)).slice(0,5).map(({date,amount})=>({date,amount}));
 }
 
+// V57.6: every historical month contributes one combined turnover, independent of selected year.
+function calculateMonthTotalTop5V576(list,today,monthFilter=""){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(today||"")))return [];
+  const months=new Map();
+  for(const row of list){
+    if(!(row.type==="daily"&&(row.company==="balakong"||row.company==="belimbing")||row.type==="fair"||row.type==="live"))continue;
+    const match=/^(\d{2})-(\d{2})-(\d{4})$/.exec(String(row.date||""));
+    if(!match)continue;
+    const iso=match[3]+"-"+match[2]+"-"+match[1],month=iso.slice(0,7),day=Number(match[1]),number=Number(match[2]),year=Number(match[3]);
+    if(number<1||number>12||day<1||day>new Date(year,number,0).getDate()||iso>today||(monthFilter&&month!==monthFilter))continue;
+    const amount=Number(row.amount||0);
+    if(!Number.isFinite(amount))continue;
+    months.set(month,(months.get(month)||0)+Math.round(amount*100));
+  }
+  return Array.from(months,([month,cents])=>({month,date:month.slice(5,7)+"-"+month.slice(0,4),amount:cents/100}))
+    .filter(r=>r.amount>0).sort((a,b)=>b.amount-a.amount||b.month.localeCompare(a.month)).slice(0,5);
+}
+
+// V57.6: the first record and ranks 2–5 are a single authoritative list.
+function monthlyTotalCacheV576(data=readHistoricalHighsCache()){
+  const value=data&&data.monthTotal;
+  return value&&value.formula==="month-total-v576"&&Array.isArray(value.top5)&&/^\d{4}-\d{2}-\d{2}$/.test(String(value.asOf||""))?value:null;
+}
+function isMonthlyTotalTop5OpenV576(){
+  const el=document.getElementById("yearGrandTop5V553");
+  return !!el&&!el.classList.contains("hidden");
+}
+let monthTotalCheckErrorV576=false,historyCheckErrorV576=false;
+function monthlyTotalNeedsCheckV576(data=readHistoricalHighsCache()){
+  const value=monthlyTotalCacheV576(data);
+  const revision=typeof getLocalDataRevision==="function"?getLocalDataRevision():0;
+  const generation=typeof systemState!=="undefined"?Number(systemState.restoreGeneration||0):0;
+  return !value||value.asOf!==todayISO()||Number(value.dataRevision||0)<revision||Number(value.restoreGeneration||0)<generation||!value.checkedAt||Date.now()-Date.parse(value.checkedAt)>=300000;
+}
+function historyRankingNeedsCheckV576(data=readHistoricalHighsCache()){
+  return (isAverageDayOpenV573()&&averageDayNeedsCheckV573(data))||(isMonthlyTotalTop5OpenV576()&&monthlyTotalNeedsCheckV576(data));
+}
+function mergeRankingSnapshotV576(previous,incoming){
+  if(!incoming)return previous;
+  if(!previous||Number(incoming.restoreGeneration||0)>Number(previous.restoreGeneration||0)||
+    (Number(incoming.restoreGeneration||0)===Number(previous.restoreGeneration||0)&&Number(incoming.dataRevision||0)>=Number(previous.dataRevision||0)&&incoming.asOf>=previous.asOf)){
+    return {...incoming,checkedAt:new Date().toISOString()};
+  }
+  return previous;
+}
+
 const AVERAGE_DAY_PANEL_V573="monthAverageTop5V573";
 let averageDayCheckQueuedV573=false,averageDayLastAttemptV573=0,averageDayCheckErrorV573=false;
 function isAverageDayOpenV573(){
@@ -217,27 +263,27 @@ function averageDayNeedsCheckV573(data=readHistoricalHighsCache()){
   return !avg||avg.asOf!==todayISO()||Number(avg.dataRevision||0)<revision||Number(avg.restoreGeneration||0)<generation||!avg.checkedAt||Date.now()-Date.parse(avg.checkedAt)>=300000;
 }
 function scheduleAverageDayCheckV573(){
-  if(!isAverageDayOpenV573()||document.hidden||averageDayCheckQueuedV573||historicalHighsPromise||!averageDayNeedsCheckV573())return;
+  if(document.hidden||averageDayCheckQueuedV573||historicalHighsPromise||!historyRankingNeedsCheckV576())return;
   averageDayCheckQueuedV573=true;
   // Shared, read-only history endpoint. Debounce multiple save/sync renders.
   const wait=Math.max(0,5000-(Date.now()-averageDayLastAttemptV573));
   setTimeout(()=>{
     const run=()=>{
       averageDayCheckQueuedV573=false;
-      if(isAverageDayOpenV573()&&!document.hidden&&averageDayNeedsCheckV573())ensureHistoricalHighs().catch(()=>{});
+      if(!document.hidden&&historyRankingNeedsCheckV576())ensureHistoricalHighs().catch(()=>{});
     };
     if(typeof requestIdleCallback==="function")requestIdleCallback(run,{timeout:5000});
     else setTimeout(run,1800);
   },wait);
 }
-function renderAverageDayTop5V573(){
+function renderAverageDayTop5V573(refresh=true){
   if(!isAverageDayOpenV573())return;
   const cached=averageDayCacheV573();
   // First open may only have some months locally. Treat the local ranking as
   // provisional until the all-history response arrives.
   const list=cached?cached.top5:calculateAverageDayTop5V574(dedupeRows(rows),todayISO());
   renderTop3List(AVERAGE_DAY_PANEL_V573,list,"averageDay");
-  scheduleAverageDayCheckV573();
+  if(refresh)scheduleAverageDayCheckV573();
 }
 
 const HISTORY_HIGH_CACHE_KEY="lover_sales_history_high_v174";
@@ -260,25 +306,19 @@ function readHistoricalHighsCache(){
 }
 
 function mergeHistoricalHighsV331(localData,cloudData){
-  const kinds=["balakong","belimbing","fair","live"],highs={};
-  kinds.forEach(kind=>{
-    const local=localData&&localData.highs?localData.highs[kind]:null;
-    const cloud=cloudData&&cloudData.highs?cloudData.highs[kind]:null;
-    highs[kind]=Number(cloud&&cloud.amount||0)>Number(local&&local.amount||0)?cloud:(local||cloud||null);
-  });
-  const previousAverage=averageDayCacheV573(localData),incomingAverage=averageDayCacheV573(cloudData);
-  const acceptAverage=incomingAverage&&(!previousAverage||
-    Number(incomingAverage.restoreGeneration||0)>Number(previousAverage.restoreGeneration||0)||
-    (Number(incomingAverage.restoreGeneration||0)===Number(previousAverage.restoreGeneration||0)&&
-     Number(incomingAverage.dataRevision||0)>=Number(previousAverage.dataRevision||0)&&incomingAverage.asOf>=previousAverage.asOf));
+  const kinds=["balakong","belimbing","fair","live"],highs={},top5={};
+  for(const kind of kinds){
+    const cloudList=cloudData?.top5?.[kind],oldList=localData?.top5?.[kind];
+    const list=Array.isArray(cloudList)?cloudList:Array.isArray(oldList)?oldList:null;
+    if(list){top5[kind]=list;highs[kind]=list[0]||null;}
+    else highs[kind]=cloudData?.highs?.[kind]||localData?.highs?.[kind]||null;
+  }
   return{
-    ok:true,
-    highs,
-    averageDay:acceptAverage?{...incomingAverage,checkedAt:new Date().toISOString()}:previousAverage,
-    top5:cloudData&&cloudData.top5?cloudData.top5:(localData&&localData.top5?localData.top5:null),
+    ok:true,highs,top5,
+    averageDay:mergeRankingSnapshotV576(averageDayCacheV573(localData),averageDayCacheV573(cloudData)),
+    monthTotal:mergeRankingSnapshotV576(monthlyTotalCacheV576(localData),monthlyTotalCacheV576(cloudData)),
     dataRevision:Number(cloudData&&cloudData.dataRevision||localData&&localData.dataRevision||0),
-    cloudChecked:true,
-    checkedAt:new Date().toISOString()
+    cloudChecked:true,checkedAt:new Date().toISOString()
   };
 }
 
@@ -291,6 +331,7 @@ function saveHistoricalHighsCache(data){
 
 function historicalKindForPanel(elId){
   if(elId===AVERAGE_DAY_PANEL_V573)return "averageDay";
+  if(elId==="yearGrandTop5V553")return "monthTotal";
   if(elId==="balakongTop3")return "balakong";
   if(elId==="belimbingTop3")return "belimbing";
   if(elId==="fairHomeTop3"||elId==="fairPageTop3")return "fair";
@@ -310,7 +351,7 @@ function historyRecordHtml(record,kind,state="ready"){
   let detail="";
   if(kind==="fair")detail=`${canonicalLocation(record.location||"Fair")} · ${record.date} · ${weekday}`;
   else if(kind==="live")detail=`${canonicalLiveHost(record.location||"")||"未注明主播"} · ${record.date} · ${weekday}`;
-  else detail=`${record.date} · ${weekday}`;
+  else detail=kind==="monthTotal"?record.date:`${record.date} · ${weekday}`;
   return `<div class="history-record">
     <div class="history-record-left"><span class="history-record-label">${label}</span><span class="history-record-detail">${detail}</span></div>
     <strong>RM${money(record.amount)}</strong>
@@ -320,10 +361,11 @@ function historyRecordHtml(record,kind,state="ready"){
 function currentTopAmountForPanel(elId){
   let list=[];
   if(elId===AVERAGE_DAY_PANEL_V573)list=calculateAverageDayTop5V574(dedupeRows(rows),todayISO(),selectedMonth());
+  else if(elId==="yearGrandTop5V553")list=calculateMonthTotalTop5V576(dedupeRows(rows),todayISO(),selectedMonth());
   else if(elId==="balakongTop3")list=top3RowsForMonth("daily",selectedMonth(),"balakong");
   else if(elId==="belimbingTop3")list=top3RowsForMonth("daily",selectedMonth(),"belimbing");
-  else if(elId==="fairHomeTop3")list=top3RowsForMonth("fair",selectedMonth());
-  else if(elId==="liveHomeTop3")list=top3RowsForMonth("live",selectedMonth());
+  else if(elId==="fairHomeTop3"||elId==="fairPageTop3")list=top3RowsForMonth("fair",selectedMonth());
+  else if(elId==="liveHomeTop3"||elId==="livePageTop3")list=top3RowsForMonth("live",selectedMonth());
   return list.length?Number(list[0].amount||0):0;
 }
 
@@ -337,32 +379,13 @@ function recordGapHtml(record,elId){
   return `<div class="history-record-gap">🎯 距离打破纪录还差 <strong>RM${money(gap)}</strong></div>`;
 }
 
-function renderHistoricalRecordForPanel(elId,state="ready"){
-  const host=document.getElementById(elId+"History");
-  if(!host)return;
-  const kind=historicalKindForPanel(elId);
-  const data=readHistoricalHighsCache();
-  if(kind==="averageDay"){
-    if(!isAverageDayOpenV573())return;
-    const avg=averageDayCacheV573(data);
-    const stale=averageDayNeedsCheckV573(data);
-    const status=stale?`<div class="top3-empty" role="status">${averageDayCheckErrorV573?"全部历史核对失败 · 显示上次或本机记录":"正在后台核对全部历史…"}</div>`:"";
-    const record=avg&&avg.top5[0];
-    host.innerHTML=avg?historyRecordHtml(record,kind)+recordGapHtml(record,elId)+status:averageDayCheckErrorV573?historyRecordHtml(null,kind)+status:historyRecordHtml(null,kind,"checking");
-    return;
-  }
-  if(!data){
-    host.innerHTML=historyRecordHtml(null,kind,state==="ready"?"checking":state);
-    return;
-  }
-  const record=data&&data.highs?data.highs[kind]:null;
-  host.innerHTML=historyRecordHtml(record,kind)+recordGapHtml(record,elId);
-}
-
+// Render the header and the remaining ranks together; never pair a stale high
+// from a different snapshot with a newer Top 5 list.
 function renderAllVisibleHistoricalRecords(){
-  ["balakongTop3","belimbingTop3","fairHomeTop3","liveHomeTop3"]
-    .forEach(id=>renderHistoricalRecordForPanel(id));
-  if(isAverageDayOpenV573())renderHistoricalRecordForPanel(AVERAGE_DAY_PANEL_V573);
+  renderBusinessTop3(false);
+  renderFairPageTop3();
+  renderLivePageTop3();
+  renderYearGrandTop5V553(false);
 }
 
 async function ensureHistoricalHighs(){
@@ -371,40 +394,36 @@ async function ensureHistoricalHighs(){
   if(historicalHighsPromise)return historicalHighsPromise;
   if(typeof jsonp!=="function")return null;
   const checkedAt=cached&&cached.checkedAt?Date.parse(cached.checkedAt):0;
-  if(cached&&cached.top5&&checkedAt&&Date.now()-checkedAt<300000&&(!isAverageDayOpenV573()||!averageDayNeedsCheckV573(cached)))return cached;
-  if(isAverageDayOpenV573()){
-    averageDayLastAttemptV573=Date.now();
-    averageDayCheckErrorV573=false;
-  }
-
-  if(!cached)["balakongTop3","belimbingTop3","fairHomeTop3","liveHomeTop3"]
-    .forEach(id=>renderHistoricalRecordForPanel(id,"checking"));
+  if(cached&&cached.top5&&monthlyTotalCacheV576(cached)&&checkedAt&&Date.now()-checkedAt<300000&&!historyRankingNeedsCheckV576(cached))return cached;
+  if(isAverageDayOpenV573()||isMonthlyTotalTop5OpenV576())averageDayLastAttemptV573=Date.now();
+  averageDayCheckErrorV573=false;monthTotalCheckErrorV576=false;historyCheckErrorV576=false;
+  renderAllVisibleHistoricalRecords();
 
   historicalHighsPromise=jsonp(
     {action:"historicalHighs"},
     {timeoutMs:20000}
   ).then(data=>{
     if(data&&data.ok&&data.highs){
-      // Never replace a locally known all-time record with a lower cloud value.
-      // Only a genuinely higher cloud record changes what the user sees.
+      // The latest confirmed ranking may legitimately decrease after a correction.
+      // Its first entry is the only historical record displayed.
       const merged=mergeHistoricalHighsV331(readHistoricalHighsCache(),data);
       saveHistoricalHighsCache(merged);
       averageDayCheckErrorV573=!averageDayCacheV573(data);
-      renderBusinessTop3();
-      renderFairPageTop3();
-      renderLivePageTop3();
+      monthTotalCheckErrorV576=!monthlyTotalCacheV576(data);
+      renderAllVisibleHistoricalRecords();
       return merged;
     }
     throw new Error((data&&data.message)||"历史纪录读取失败");
   }).catch(err=>{
     console.warn("Historical highs:",err);
-    averageDayCheckErrorV573=true;
+    averageDayCheckErrorV573=true;monthTotalCheckErrorV576=true;historyCheckErrorV576=true;
     renderAllVisibleHistoricalRecords();
     return null;
   }).finally(()=>{
     historicalHighsPromise=null;
-    const avg=averageDayCacheV573();
-    if(!averageDayCheckErrorV573&&avg&&typeof getLocalDataRevision==="function"&&Number(avg.dataRevision||0)<getLocalDataRevision())scheduleAverageDayCheckV573();
+    const avg=averageDayCacheV573(),monthly=monthlyTotalCacheV576();
+    const revision=typeof getLocalDataRevision==="function"?getLocalDataRevision():0;
+    if((isAverageDayOpenV573()&&!averageDayCheckErrorV573&&avg&&Number(avg.dataRevision||0)<revision)||(isMonthlyTotalTop5OpenV576()&&!monthTotalCheckErrorV576&&monthly&&Number(monthly.dataRevision||0)<revision))scheduleAverageDayCheckV573();
   });
   return historicalHighsPromise;
 }
@@ -427,38 +446,43 @@ function top5RowsAllHistoryV423(kind,type,company=""){
   const cached=readHistoricalHighsCache();
   const cloudList=cached&&cached.top5&&Array.isArray(cached.top5[kind])?cached.top5[kind]:null;
   if(cloudList)return cloudList.slice(0,5);
-  return dedupeRows(rows)
+  const all=dedupeRows(rows);
+  const local=all
     .filter(r=>r.type===type)
     .filter(r=>company?r.company===company:true)
     .filter(r=>Number(r.amount||0)>0)
     .sort((a,b)=>Number(b.amount||0)-Number(a.amount||0)||displayToISO(b.date).localeCompare(displayToISO(a.date))).slice(0,5);
+  const known=cached?.highs?.[kind];
+  if(known&&Number(known.amount||0)>0&&!all.some(r=>rowKey(r)===rowKey(known)))local.push(known);
+  return local.sort((a,b)=>Number(b.amount||0)-Number(a.amount||0)||displayToISO(b.date).localeCompare(displayToISO(a.date))).slice(0,5);
 }
 function renderTop3List(elId,list,kind){
   const el=document.getElementById(elId);
   if(!el)return;
-  const medals=["🥇","🥈","🥉"];
-  const rowsHtml=list.length
-    ?list.map((r,i)=>{
-      const weekday=weekdayZh(r.date);
-      let lead="";
-      if(kind==="fair")lead=`<span class="top3-name">${canonicalLocation(r.location||"Fair")}</span><span class="top3-sep"> · </span>`;
-      else if(kind==="live")lead=`<span class="top3-name">${canonicalLiveHost(r.location||"")||"未注明主播"}</span><span class="top3-sep"> · </span>`;
-      return `<div class="top3-row">
-        <div class="top3-meta"><span class="top3-rank">${medals[i]||"#"+(i+1)}</span>${lead}<span>${r.date}</span><span class="top3-sep"> · </span><span>${weekday}</span></div>
-        <strong>RM${money(r.amount)}</strong>
-      </div>`;
-    }).join("")
-    :'<div class="top3-empty">还没有历史营业额记录</div>';
-
-  el.innerHTML=`<div id="${elId}History" class="history-record-host"></div>${rowsHtml}`;
-  renderHistoricalRecordForPanel(elId);
+  const data=readHistoricalHighsCache(),key=historicalKindForPanel(elId);
+  const top=list.slice(0,5),record=top[0]||null;
+  const confirmed=kind==="averageDay"?!!averageDayCacheV573(data):kind==="monthTotal"?!!monthlyTotalCacheV576(data):Array.isArray(data?.top5?.[key]);
+  const stale=kind==="averageDay"?averageDayNeedsCheckV573(data):kind==="monthTotal"?monthlyTotalNeedsCheckV576(data):!confirmed;
+  const failed=kind==="averageDay"?averageDayCheckErrorV573:kind==="monthTotal"?monthTotalCheckErrorV576:historyCheckErrorV576;
+  const checking=stale&&!record&&!failed&&!confirmed;
+  const status=stale&&!checking?`<div class="top3-empty" role="status">${failed?"全部历史核对失败 · 显示上次或本机记录":"正在后台核对全部历史…"}</div>`:"";
+  const header=historyRecordHtml(record,kind,checking?"checking":"ready")+(record?recordGapHtml(record,elId):"")+status;
+  const rowsHtml=top.slice(1).map((r,i)=>{
+    const rank=i+2,medal=rank===2?"🥈":rank===3?"🥉":"#"+rank;
+    const weekday=weekdayZh(r.date);
+    let lead="";
+    if(kind==="fair")lead=`<span class="top3-name">${canonicalLocation(r.location||"Fair")}</span><span class="top3-sep"> · </span>`;
+    else if(kind==="live")lead=`<span class="top3-name">${canonicalLiveHost(r.location||"")||"未注明主播"}</span><span class="top3-sep"> · </span>`;
+    return `<div class="top3-row"><div class="top3-meta"><span class="top3-rank">${medal}</span>${lead}<span>${r.date}</span>${kind==="monthTotal"?"":`<span class="top3-sep"> · </span><span>${weekday}</span>`}</div><strong>RM${money(r.amount)}</strong></div>`;
+  }).join("");
+  el.innerHTML=`<div id="${elId}History" class="history-record-host">${header}</div>${rowsHtml}`;
 }
-function renderBusinessTop3(){
+function renderBusinessTop3(refresh=true){
   renderTop3List("balakongTop3",top5RowsAllHistoryV423("balakong","daily","balakong"),"daily");
   renderTop3List("belimbingTop3",top5RowsAllHistoryV423("belimbing","daily","belimbing"),"daily");
   renderTop3List("fairHomeTop3",top5RowsAllHistoryV423("fair","fair"),"fair");
   renderTop3List("liveHomeTop3",top5RowsAllHistoryV423("live","live"),"live");
-  renderAverageDayTop5V573();
+  renderAverageDayTop5V573(refresh);
 }
 function renderFairPageTop3(){
   renderTop3List("fairPageTop3",top5RowsAllHistoryV423("fair","fair"),"fair");
@@ -1740,7 +1764,7 @@ async function saveFairSales(){const fairLocationValue=String(document.getElemen
   }
 }
 const ACTIVE_MONTH_STORAGE_KEY="lover_sales_active_month_v82";
-let systemState={currentMonth:monthISO(),closedMonths:[],closedYears:[],commissionSnapshots:{},dataVersion:"5750",restoreGeneration:0};
+let systemState={currentMonth:monthISO(),closedMonths:[],closedYears:[],commissionSnapshots:{},dataVersion:"5760",restoreGeneration:0};
 function saveActiveMonth(month){if(/^\d{4}-\d{2}$/.test(String(month||"")))localStorage.setItem(ACTIVE_MONTH_STORAGE_KEY,String(month))}
 function ensureWritableSelection(){return true}
 function updateReadOnlyMode(){
@@ -1757,7 +1781,7 @@ function sanitizeClosedMonthsClientV197(months,currentMonth){
   return [...new Set((Array.isArray(months)?months:[]).map(m=>String(m||"")).filter(m=>/^\d{4}-\d{2}$/.test(m)))]
     .filter(m=>m<current||(m===current&&isCurrentLastDay)).sort();
 }
-function applySystemState(state){if(state){systemState.currentMonth=state.currentMonth||monthISO();systemState.closedMonths=sanitizeClosedMonthsClientV197(state.closedMonths,systemState.currentMonth);systemState.closedYears=Array.isArray(state.closedYears)?state.closedYears.map(String):[];systemState.commissionSnapshots=state.commissionSnapshots||{};systemState.dataVersion=state.dataVersion||"5750";systemState.restoreGeneration=Math.max(0,Number(state.restoreGeneration||0));if(typeof applyRestoreGenerationV347==='function')applyRestoreGenerationV347(systemState.restoreGeneration)}updateReadOnlyMode()}
+function applySystemState(state){if(state){systemState.currentMonth=state.currentMonth||monthISO();systemState.closedMonths=sanitizeClosedMonthsClientV197(state.closedMonths,systemState.currentMonth);systemState.closedYears=Array.isArray(state.closedYears)?state.closedYears.map(String):[];systemState.commissionSnapshots=state.commissionSnapshots||{};systemState.dataVersion=state.dataVersion||"5760";systemState.restoreGeneration=Math.max(0,Number(state.restoreGeneration||0));if(typeof applyRestoreGenerationV347==='function')applyRestoreGenerationV347(systemState.restoreGeneration)}updateReadOnlyMode()}
 async function monthClose(){
   const m=selectedMonth();
   if(m!==systemState.currentMonth){alert("只能结算系统当前月份："+systemState.currentMonth);return}
@@ -5303,42 +5327,29 @@ async function toggleYearBreakdownV224(kind){
 }
 window.toggleYearBreakdownV224=toggleYearBreakdownV224;
 
-/* ================= V55.9 annual combined monthly turnover Top 5 ================= */
+/* ================= V57.6 all-history combined monthly turnover Top 5 ================= */
 let yearGrandTop5OpenV553=false;
 function annualCombinedTop5RowsV553(){
-  const year=String(document.getElementById('yearPicker')?.value||selectedYear()||'');
-  const state=typeof window.getYearDataStateV528==='function'?window.getYearDataStateV528(year):{complete:true};
-  if(!state.complete)return[];
-  return buildMonthlySummary()
-    .filter(item=>String(item.month||'').slice(0,4)===year&&Number(item.total||0)>0)
-    .sort((a,b)=>Number(b.total||0)-Number(a.total||0)||String(b.month||'').localeCompare(String(a.month||'')))
-    .slice(0,5);
+  const cached=monthlyTotalCacheV576();
+  return cached?cached.top5:calculateMonthTotalTop5V576(dedupeRows(rows),todayISO());
 }
-function renderYearGrandTop5V553(){
-  const panel=document.getElementById('yearGrandTop5V553'),btn=document.getElementById('yearGrandTop5BtnV553');
+function renderYearGrandTop5V553(refresh=true){
+  const panel=document.getElementById("yearGrandTop5V553"),btn=document.getElementById("yearGrandTop5BtnV553");
   if(!panel)return;
-  panel.classList.toggle('hidden',!yearGrandTop5OpenV553);
-  if(btn)btn.classList.toggle('active',yearGrandTop5OpenV553);
-  if(!yearGrandTop5OpenV553){panel.innerHTML='';return}
-  const year=String(document.getElementById('yearPicker')?.value||selectedYear()||'');
-  const state=typeof window.getYearDataStateV528==='function'?window.getYearDataStateV528(year):{complete:true,loading:false,error:null};
-  if(!state.complete){
-    panel.innerHTML=`<div class="top3-empty">${state.loading?'正在读取完整年度资料…':state.error?'年度资料读取失败，请重新检查':'年度资料尚未完整载入'}</div>`;
-    return;
-  }
-  const list=annualCombinedTop5RowsV553(),medals=['🥇','🥈','🥉'];
-  panel.innerHTML=list.length?list.map((r,i)=>`<div class="top3-row"><div class="top3-meta"><span class="top3-rank">${medals[i]||'#'+(i+1)}</span><span>${String(r.month).slice(5,7)}-${String(r.month).slice(0,4)}</span></div><strong>RM${money(r.total)}</strong></div>`).join(''):'<div class="top3-empty">这个年度还没有营业额记录</div>';
+  panel.classList.toggle("hidden",!yearGrandTop5OpenV553);
+  if(btn){btn.classList.toggle("active",yearGrandTop5OpenV553);btn.setAttribute("aria-expanded",String(yearGrandTop5OpenV553));}
+  if(!yearGrandTop5OpenV553){panel.innerHTML="";return}
+  renderTop3List("yearGrandTop5V553",annualCombinedTop5RowsV553(),"monthTotal");
+  if(refresh)scheduleAverageDayCheckV573();
 }
-async function toggleYearGrandTop5V553(){
+function closeMonthTotalTop5V576(){
+  yearGrandTop5OpenV553=false;
+  renderYearGrandTop5V553(false);
+}
+function toggleYearGrandTop5V553(){
   yearGrandTop5OpenV553=!yearGrandTop5OpenV553;
+  if(yearGrandTop5OpenV553)averageDayLastAttemptV573=0;
   renderYearGrandTop5V553();
-  if(!yearGrandTop5OpenV553)return;
-  const year=String(document.getElementById('yearPicker')?.value||selectedYear()||'');
-  const state=typeof window.getYearDataStateV528==='function'?window.getYearDataStateV528(year):{complete:true};
-  if(!state.complete&&typeof loadYearInBackground==='function'&&/^\d{4}$/.test(year)){
-    try{await loadYearInBackground(year)}catch(_){}
-    renderYearGrandTop5V553();
-  }
 }
 window.toggleYearGrandTop5V553=toggleYearGrandTop5V553;
 
@@ -5349,11 +5360,11 @@ function yearTurnoverGraphRowsV575(summary,year,today){
   const current=today.slice(0,7),totals=new Map();
   for(const row of summary){
     const month=String(row.month||""),value=Number(row.total||0);
-    if(month.slice(0,4)===year&&Number.isFinite(value))totals.set(month,Math.round(value*100)/100);
+    if(month.slice(0,4)===year&&Number.isFinite(value)&&row.hasRecords!==false)totals.set(month,Math.round(value*100)/100);
   }
   return Array.from({length:12},(_,i)=>{
     const month=year+"-"+String(i+1).padStart(2,"0"),future=month>current;
-    return {month,number:i+1,total:future?null:(totals.get(month)||0),current:month===current,future};
+    return {month,number:i+1,total:future||!totals.has(month)?null:totals.get(month),current:month===current,future,missing:!future&&!totals.has(month)};
   });
 }
 function yearTurnoverGraphExtremesV575(series){
@@ -5376,7 +5387,7 @@ function yearTurnoverGraphTickV575(amount){
   return String(Number((amount/div).toFixed(2)))+suffix;
 }
 function yearTurnoverGraphGeometryV575(series,width){
-  const w=Math.max(180,Math.floor(Number(width)||300)),h=260,top=44,bottom=212,right=w-9,axis=yearTurnoverGraphAxisV575(series);
+  const w=Math.max(180,Math.floor(Number(width)||300)),h=306,top=55,bottom=248,right=w-10,axis=yearTurnoverGraphAxisV575(series);
   const left=Math.min(51,Math.max(32,...axis.ticks.map(n=>yearTurnoverGraphTickV575(n).length*6+10)));
   const slot=(right-left)/12,scale=value=>bottom-(value-axis.min)/(axis.max-axis.min)*(bottom-top),zero=scale(0);
   const points=series.map((r,i)=>({...r,x:left+slot*(i+.5),y:r.total===null?null:scale(r.total)}));
@@ -5386,7 +5397,7 @@ function yearTurnoverGraphGeometryV575(series,width){
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const overlaps=(a,b)=>a.x<b.x+b.w+3&&a.x+a.w+3>b.x&&a.y<b.y+b.h+3&&a.y+a.h+3>b.y;
   function label(point,title,color,bg,preferBelow=false){
-    const value=money(point.total),lw=Math.min(w-8,Math.max(82,value.length*7.2+14,title.length*12+12)),lh=32;
+    const value=money(point.total),lw=Math.min(w-8,Math.max(90,value.length*8.3+16,title.length*12+14)),lh=36;
     const preferredX=clamp(point.x-lw/2,4,w-lw-4);
     const preferredY=clamp(point.y-lh-8,3,bottom-lh);
     const belowY=point.y+8;
@@ -5396,11 +5407,11 @@ function yearTurnoverGraphGeometryV575(series,width){
       ...labels.flatMap(other=>[[clamp(other.x-lw-6,4,w-lw-4),preferredY],[clamp(other.x+other.w+6,4,w-lw-4),preferredY],[preferredX,clamp(other.y+other.h+6,3,bottom-lh)],[preferredX,clamp(other.y-lh-6,3,bottom-lh)]])
     ];
     const box=candidates.map(([x,y])=>({x,y,w:lw,h:lh})).find(b=>!labels.some(a=>overlaps(a,b)))||{x:preferredX,y:clamp(bottom-lh,3,bottom-lh),w:lw,h:lh};
-    return {...box,point,title,value,color,bg,font:Math.min(12,(lw-10)/Math.max(1,value.length*.62))};
+    return {...box,point,title,value,color,bg,font:Math.min(14,(lw-10)/Math.max(1,value.length*.62))};
   }
   if(pHigh&&pLow){
     if(pHigh.total===pLow.total)labels.push(label(pHigh,"最高 / 最低","#166534","#edf6ee"));
-    else {labels.push(label(pHigh,"最高","#166534","#edf6ee"));labels.push(label(pLow,"最低","#b00000","#fff1f1",true));}
+    else {labels.push(label(pHigh,"最高","#166534","#ffffff"));labels.push(label(pLow,"最低","#b00000","#fff5f3",true));}
   }
   return {w,h,top,bottom,left,right,slot,axis,zero,points,labels,high,low};
 }
@@ -5408,28 +5419,32 @@ function yearTurnoverGraphSvgV575(series,width,selected){
   const g=yearTurnoverGraphGeometryV575(series,width),{w,h,top,bottom,left,right,slot,axis,zero,points,labels,high,low}=g;
   const y=value=>bottom-(value-axis.min)/(axis.max-axis.min)*(bottom-top);
   let svg=`<svg class="year-graph-svg-v575" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="全年每月营业额柱状图及趋势线，点击月份查看详情">`;
-  svg+=`<text x="5" y="13" class="year-graph-axis-v575">RM</text>`;
+  svg+=`<defs><linearGradient id="yearGraphBarV576" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#75af8b"/><stop offset="100%" stop-color="#c9e3d2"/></linearGradient><linearGradient id="yearGraphHighV576" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#116436"/><stop offset="100%" stop-color="#459866"/></linearGradient><linearGradient id="yearGraphLowV576" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ce8882"/><stop offset="100%" stop-color="#f0d0cb"/></linearGradient></defs><text x="5" y="15" class="year-graph-axis-v575">RM</text>`;
   for(const t of axis.ticks){
-    svg+=`<line x1="${left}" y1="${y(t)}" x2="${right}" y2="${y(t)}" stroke="${t===0?"#adb9ad":"#e3e9e3"}" stroke-dasharray="${t===0?"0":"3 3"}"/><text x="${left-5}" y="${y(t)+3.5}" text-anchor="end" class="year-graph-axis-v575">${yearTurnoverGraphTickV575(t)}</text>`;
+    svg+=`<line x1="${left}" y1="${y(t)}" x2="${right}" y2="${y(t)}" stroke="${t===0?"#adb9ad":"#e3e9e3"}" stroke-dasharray="${t===0?"0":"4 4"}"/><text x="${left-5}" y="${y(t)+3.5}" text-anchor="end" class="year-graph-axis-v575">${yearTurnoverGraphTickV575(t)}</text>`;
   }
-  const barWidth=Math.max(3,Math.min(21,slot*.62));
+  const barWidth=Math.max(3,Math.min(26,slot*.68));
   for(const p of points){
     if(p.month===selected&&p.total!==null)svg+=`<rect x="${p.x-slot/2+1}" y="${top}" width="${Math.max(1,slot-2)}" height="${bottom-top}" rx="3" fill="#e7f2e8"/>`;
     if(p.total!==null){
-      const fill=p.total===high?.total?"#166534":p.total===low?.total?"#dc7979":"#a6c7ac";
-      svg+=`<rect x="${p.x-barWidth/2}" y="${Math.min(zero,p.y)}" width="${barWidth}" height="${Math.abs(p.y-zero)}" rx="1.5" fill="${fill}"/>`;
+      const fill=p.total===high?.total?"url(#yearGraphHighV576)":p.total===low?.total?"url(#yearGraphLowV576)":"url(#yearGraphBarV576)";
+      svg+=`<rect x="${p.x-barWidth/2}" y="${Math.min(zero,p.y)}" width="${barWidth}" height="${Math.abs(p.y-zero)}" rx="${Math.min(5,barWidth/3)}" fill="${fill}"/>`;
     }
-    svg+=`<text x="${p.x}" y="${bottom+18}" text-anchor="middle" class="year-graph-month-v575${p.future?" year-graph-future-v575":""}">${p.number}</text>`;
+    svg+=`<text x="${p.x}" y="${bottom+18}" text-anchor="middle" class="year-graph-month-v575${p.future||p.missing?" year-graph-future-v575":""}">${p.number}</text>`;
     if(p.current)svg+=`<text x="${Math.max(16,Math.min(w-22,p.x))}" y="${bottom+36}" text-anchor="middle" class="year-graph-axis-v575 year-graph-incomplete-v575">未结束</text>`;
   }
-  // No synthetic line points for future months.
+  // Missing months break the trend line; the unfinished month's link is dashed.
   const actual=points.filter(p=>p.total!==null);
-  if(actual.length>1)svg+=`<polyline points="${actual.map(p=>p.x+","+p.y).join(" ")}" fill="none" stroke="#b00000" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
-  for(const p of actual)svg+=`<circle cx="${p.x}" cy="${p.y}" r="${p.month===selected?4.2:2.9}" fill="#b00000" stroke="#fff" stroke-width=".8"/>`;
+  for(let i=1;i<points.length;i++){
+    const from=points[i-1],to=points[i];
+    if(from.total===null||to.total===null)continue;
+    svg+=`<line class="year-graph-trend-v576" x1="${from.x}" y1="${from.y}" x2="${to.x}" y2="${to.y}" stroke="#a72828" stroke-width="2.8" stroke-linecap="round"${to.current?' stroke-dasharray="5 4"':''}/>`;
+  }
+  for(const p of actual)svg+=`<circle cx="${p.x}" cy="${p.y}" r="${p.month===selected?5:3.9}" fill="#a72828" stroke="#fff" stroke-width="1.4"/>`;
   // Exact amounts appear only at max/min in the SVG, never duplicate cards.
   for(const b of labels){
     const px=Math.max(b.x+4,Math.min(b.x+b.w-4,b.point.x)),py=b.point.y<b.y?b.y:b.point.y>b.y+b.h?b.y+b.h:b.point.y;
-    svg+=`<line x1="${b.point.x}" y1="${b.point.y}" x2="${px}" y2="${py}" stroke="${b.color}" stroke-width="1"/><rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="4" fill="${b.bg}" stroke="${b.color}" stroke-opacity=".25"/><text x="${b.x+b.w/2}" y="${b.y+12}" text-anchor="middle" font-size="10" fill="${b.color}">${b.title}</text><text x="${b.x+b.w/2}" y="${b.y+25}" text-anchor="middle" font-size="${b.font}" font-weight="900" fill="${b.color}">${b.value}</text>`;
+    svg+=`<line x1="${b.point.x}" y1="${b.point.y}" x2="${px}" y2="${py}" stroke="${b.color}" stroke-width="1"/><rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="4" fill="${b.bg}" fill-opacity=".96"/><text x="${b.x+b.w/2}" y="${b.y+13}" text-anchor="middle" font-size="11" fill="${b.color}">${b.title}</text><text x="${b.x+b.w/2}" y="${b.y+29}" text-anchor="middle" font-size="${b.font}" font-weight="900" fill="${b.color}">${b.value}</text>`;
   }
   // Last layer is one full-height hit target per month (mouse/touch/keyboard).
   for(const p of actual)svg+=`<g role="button" tabindex="0" class="year-graph-hit-v575" data-year-graph-month="${p.month}" aria-pressed="${p.month===selected}" aria-label="${p.number}月 RM${money(p.total)}${p.current?"，未结束":""}"><rect x="${p.x-slot/2}" y="3" width="${slot}" height="${bottom+21}" fill="transparent"/></g>`;
@@ -5439,7 +5454,7 @@ function yearTurnoverGraphDetailV575(series,selected,today,priorDecember=null){
   const i=series.findIndex(item=>item.month===selected&&item.total!==null);
   if(i<0)return "";
   const item=series[i],previous=i>0?series[i-1]:priorDecember;
-  let change="上年12月资料未完整载入，暂无环比",cls="neutral";
+  let change=i===0?"上年12月资料未完整载入或无记录，暂无环比":"上月无营业额记录，暂无环比",cls="neutral";
   if(previous&&previous.total!==null){
     if(previous.total<=0)change="上月营业额 ≤ 0，无法计算环比";
     else{
@@ -5498,7 +5513,7 @@ function renderYearTurnoverGraphV575(){
     if(key!==yearTurnoverGraphRenderKeyV575){yearTurnoverGraphRenderKeyV575=key;panel.innerHTML=`<div class="top3-empty" role="status">${state.error?"年度资料读取失败 · 收起后重开重试":"正在读取完整年度资料…"}</div>`;}
     return;
   }
-  const summary=buildMonthlySummary(),series=yearTurnoverGraphRowsV575(summary,year,today);
+  const summary=buildMonthlySummary(true),series=yearTurnoverGraphRowsV575(summary,year,today);
   const previousYear=String(Number(year)-1).padStart(4,"0");
   const previousComplete=yearTurnoverGraphSelectedV575===year+"-01"&&typeof window.getYearDataStateV528==="function"&&window.getYearDataStateV528(previousYear).complete;
   const priorDecember=previousComplete?yearTurnoverGraphRowsV575(summary,previousYear,today)[11]:null;
@@ -5560,6 +5575,7 @@ function refreshMonthGrandCalendarDayV572(){
   if(metrics.dataset.month===month&&metrics.dataset.today===today){scheduleAverageDayCheckV573();return;}
   renderMonthGrandMetricsV572(totalBy('daily','balakong','month')+totalBy('daily','belimbing','month')+totalBy('fair','','month')+totalBy('live','','month'),month,today);
   renderAverageDayTop5V573();
+  renderYearGrandTop5V553();
   renderYearTurnoverGraphV575();
 }
 function renderDashboard(){
@@ -5641,19 +5657,21 @@ function getMonthKeyFromRow(row){
   const iso=displayToISO(row&&row.date);
   return /^\d{4}-\d{2}-\d{2}$/.test(iso)?iso.slice(0,7):"";
 }
-function buildMonthlySummary(){
+function buildMonthlySummary(includePresence=false){
   const map=new Map();
+  const make=month=>({month,balakong:0,belimbing:0,fair:0,live:0,...(includePresence?{hasRecords:false}:{})});
   const seedMonths=new Set([selectedMonth(),systemState.currentMonth,...(systemState.closedMonths||[])]);
-  seedMonths.forEach(month=>{if(/^\d{4}-\d{2}$/.test(month))map.set(month,{month,balakong:0,belimbing:0,fair:0,live:0})});
+  seedMonths.forEach(month=>{if(/^\d{4}-\d{2}$/.test(month))map.set(month,make(month))});
   dedupeRows(rows).forEach(row=>{
     const month=getMonthKeyFromRow(row);
     if(!month)return;
-    if(!map.has(month))map.set(month,{month,balakong:0,belimbing:0,fair:0,live:0});
+    if(!map.has(month))map.set(month,make(month));
     const item=map.get(month),amount=Number(row.amount||0);
     if(row.type==="daily"&&row.company==="balakong")item.balakong+=amount;
     else if(row.type==="daily"&&row.company==="belimbing")item.belimbing+=amount;
     else if(row.type==="fair")item.fair+=amount;
     else if(row.type==="live")item.live+=amount;
+    if(includePresence&&Number.isFinite(amount)&&(row.type==="daily"&&(row.company==="balakong"||row.company==="belimbing")||row.type==="fair"||row.type==="live"))item.hasRecords=true;
   });
   return [...map.values()].map(item=>({...item,total:item.balakong+item.belimbing+item.fair+item.live})).sort((a,b)=>b.month.localeCompare(a.month));
 }
@@ -6213,7 +6231,7 @@ function renderBackupRestoreStatusV234(state=getBackupRestoreStateV234()){
 function getBackupPayload(){
   return{
     system:"Lover Legend Sales System",
-    version:"5750",
+    version:"5760",
     createdAt:new Date().toISOString(),
     rows:dedupeRows(rows),
     commissionSettings:getCommissionSettings(),
@@ -6257,7 +6275,7 @@ async function backupAllData(){
     payload.backupIncludes={sales:true,fair:true,live:true,commission:true,closedMonths:true,commissionSnapshots:true,productLinks:true,salesChangeLogs:true,fairSessions:true,profitData:true,remarks:true,averageCost:true,minimumPrice:true,deliveryAndExtraFees:true,turnoverEntries:true};
     setBackupRestoreStateV234({type:"backup",status:"running",message:"正在生成 Backup 文件..."});
     const stamp=new Date().toISOString().replace(/[:T]/g,"-").slice(0,19);
-    const runtimeVersionV531=String(document.querySelector('.brand-title small')?.textContent||'V57.5').trim().replace(/[^A-Za-z0-9._-]/g,'_');
+    const runtimeVersionV531=String(document.querySelector('.brand-title small')?.textContent||'V57.6').trim().replace(/[^A-Za-z0-9._-]/g,'_');
     downloadFile(`Lover_Legend_Sales_${runtimeVersionV531}_Backup_${stamp}.json`,JSON.stringify(payload,null,2),"application/json;charset=utf-8");
     setBackupRestoreStateV234({type:"backup",status:"success",message:`Backup 完成：营业记录 ${payload.rows.length} 笔，销售卡 ${payload.productLinks.length} 笔，新增/修改历史 ${payload.salesChangeLogs.length} 笔。`});
     setSystemStoredAtV442(SYSTEM_BACKUP_AT_KEY_V442);
@@ -10133,12 +10151,12 @@ async function runSystemHealthCheckV442(userTriggered=false){
     if(/^\d{4}$/.test(year))loadYearInBackground(year).catch(()=>{});
   }
   try{
-    const data=await jsonp({action:'healthV443',clientVersion:'5750'},{timeoutMs:15000});
+    const data=await jsonp({action:'healthV443',clientVersion:'5760'},{timeoutMs:15000});
     if(!data?.ok)throw new Error(data?.message||'系统检查失败');
     const issues=[];
-    if(String(data.apiVersion||'')!=='5750')issues.push(`Frontend / API 版本不一致（Frontend 5750 / API ${data.apiVersion||'未知'}）`);
+    if(String(data.apiVersion||'')!=='5760')issues.push(`Frontend / API 版本不一致（Frontend 5760 / API ${data.apiVersion||'未知'}）`);
     (Array.isArray(data.issues)?data.issues:[]).forEach(x=>issues.push(String(x)));
-    const severe=Boolean(data.severe)||!data.sheetConnected||String(data.apiVersion||'')!=='5750';
+    const severe=Boolean(data.severe)||!data.sheetConnected||String(data.apiVersion||'')!=='5760';
     systemHealthStateV442={level:severe?'error':issues.length?'warning':'normal',issues,checked:true,data,expanded:false};
     renderSystemInformationV442(data);renderSystemHealthV442();
   }catch(e){

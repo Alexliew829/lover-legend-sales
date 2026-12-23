@@ -3085,3 +3085,11 @@ html.keyboard-open-v560 .sales-draft-return-v429{display:none!important}
 @media(max-width:360px){#page-home .year-graph-panel-v575{padding:8px}#page-home .year-graph-title-v575{font-size:15px}#page-home .year-graph-selected-row-v575 strong{font-size:15px}}
 
 #page-home .year-graph-mobile-v575{text-align:center;color:#666;font-size:14px;font-weight:700;padding:9px 3px;line-height:1.45}
+
+/* V57.6 clearer desktop graph, no extra summary cards. */
+#page-home .year-graph-panel-v575{padding:10px 8px 8px;border-color:#d9e3d9;background:#fff}
+#page-home .year-graph-title-v575{font-size:18px;font-weight:900;color:#1d3122;margin:4px 0 3px}
+#page-home .year-graph-axis-v575{font-size:11px;fill:#778077}
+#page-home .year-graph-month-v575{font-size:12px;fill:#39483e;font-weight:800}
+#page-home .year-graph-future-v575{fill:#b0b8b1;font-weight:400}
+#page-home .year-graph-incomplete-v575{font-size:10px;fill:#98752e}
