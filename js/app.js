@@ -111,7 +111,7 @@ function showPage(name,el){
     alert("请先储存"+pending.join("和")+"，才能离开 More 页面。");
     return false;
   }
-  if(currentName==="home"&&name!=="home")closeAverageDayTop5V573();
+  if(currentName==="home"&&name!=="home"){closeAverageDayTop5V573();closeYearTurnoverGraphV575();}
   document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
   document.getElementById("page-"+name).classList.add("active");
   document.querySelectorAll(".nav-item").forEach(n=>n.classList.remove("active"));
@@ -1740,7 +1740,7 @@ async function saveFairSales(){const fairLocationValue=String(document.getElemen
   }
 }
 const ACTIVE_MONTH_STORAGE_KEY="lover_sales_active_month_v82";
-let systemState={currentMonth:monthISO(),closedMonths:[],closedYears:[],commissionSnapshots:{},dataVersion:"5740",restoreGeneration:0};
+let systemState={currentMonth:monthISO(),closedMonths:[],closedYears:[],commissionSnapshots:{},dataVersion:"5750",restoreGeneration:0};
 function saveActiveMonth(month){if(/^\d{4}-\d{2}$/.test(String(month||"")))localStorage.setItem(ACTIVE_MONTH_STORAGE_KEY,String(month))}
 function ensureWritableSelection(){return true}
 function updateReadOnlyMode(){
@@ -1757,7 +1757,7 @@ function sanitizeClosedMonthsClientV197(months,currentMonth){
   return [...new Set((Array.isArray(months)?months:[]).map(m=>String(m||"")).filter(m=>/^\d{4}-\d{2}$/.test(m)))]
     .filter(m=>m<current||(m===current&&isCurrentLastDay)).sort();
 }
-function applySystemState(state){if(state){systemState.currentMonth=state.currentMonth||monthISO();systemState.closedMonths=sanitizeClosedMonthsClientV197(state.closedMonths,systemState.currentMonth);systemState.closedYears=Array.isArray(state.closedYears)?state.closedYears.map(String):[];systemState.commissionSnapshots=state.commissionSnapshots||{};systemState.dataVersion=state.dataVersion||"5740";systemState.restoreGeneration=Math.max(0,Number(state.restoreGeneration||0));if(typeof applyRestoreGenerationV347==='function')applyRestoreGenerationV347(systemState.restoreGeneration)}updateReadOnlyMode()}
+function applySystemState(state){if(state){systemState.currentMonth=state.currentMonth||monthISO();systemState.closedMonths=sanitizeClosedMonthsClientV197(state.closedMonths,systemState.currentMonth);systemState.closedYears=Array.isArray(state.closedYears)?state.closedYears.map(String):[];systemState.commissionSnapshots=state.commissionSnapshots||{};systemState.dataVersion=state.dataVersion||"5750";systemState.restoreGeneration=Math.max(0,Number(state.restoreGeneration||0));if(typeof applyRestoreGenerationV347==='function')applyRestoreGenerationV347(systemState.restoreGeneration)}updateReadOnlyMode()}
 async function monthClose(){
   const m=selectedMonth();
   if(m!==systemState.currentMonth){alert("只能结算系统当前月份："+systemState.currentMonth);return}
@@ -5342,6 +5342,191 @@ async function toggleYearGrandTop5V553(){
 }
 window.toggleYearGrandTop5V553=toggleYearGrandTop5V553;
 
+/* ================= V57.5 annual combined monthly turnover graph ================= */
+let yearTurnoverGraphOpenV575=false,yearTurnoverGraphYearV575="",yearTurnoverGraphSelectedV575="",yearTurnoverGraphRequestedV575="",yearTurnoverGraphRenderKeyV575="";
+function yearTurnoverGraphRowsV575(summary,year,today){
+  if(!/^\d{4}$/.test(String(year||""))||!/^\d{4}-\d{2}-\d{2}$/.test(String(today||"")))return [];
+  const current=today.slice(0,7),totals=new Map();
+  for(const row of summary){
+    const month=String(row.month||""),value=Number(row.total||0);
+    if(month.slice(0,4)===year&&Number.isFinite(value))totals.set(month,Math.round(value*100)/100);
+  }
+  return Array.from({length:12},(_,i)=>{
+    const month=year+"-"+String(i+1).padStart(2,"0"),future=month>current;
+    return {month,number:i+1,total:future?null:(totals.get(month)||0),current:month===current,future};
+  });
+}
+function yearTurnoverGraphExtremesV575(series){
+  const valid=series.filter(r=>r.total!==null&&Number.isFinite(r.total));
+  if(!valid.length)return {high:null,low:null};
+  // Month order is ascending; the latest month represents tied extrema.
+  return {high:valid.reduce((a,b)=>b.total>=a.total?b:a),low:valid.reduce((a,b)=>b.total<=a.total?b:a)};
+}
+function yearTurnoverGraphAxisV575(series){
+  const values=series.filter(r=>r.total!==null&&Number.isFinite(r.total)).map(r=>r.total);
+  const min=Math.min(0,...values),max=Math.max(0,...values);
+  const raw=Math.max((max-min)/4||1,.01),base=10**Math.floor(Math.log10(raw));
+  const step=([1,2,2.5,5,10].find(n=>n*base>=raw)||10)*base;
+  const first=Math.floor(min/step),last=Math.max(first+1,Math.ceil(max/step));
+  return {min:first*step,max:last*step,ticks:Array.from({length:last-first+1},(_,i)=>(first+i)*step)};
+}
+function yearTurnoverGraphTickV575(amount){
+  const abs=Math.abs(amount);
+  const [div,suffix]=abs>=1e9?[1e9,"B"]:abs>=1e6?[1e6,"M"]:abs>=1e3?[1e3,"K"]:[1,""];
+  return String(Number((amount/div).toFixed(2)))+suffix;
+}
+function yearTurnoverGraphGeometryV575(series,width){
+  const w=Math.max(180,Math.floor(Number(width)||300)),h=260,top=44,bottom=212,right=w-9,axis=yearTurnoverGraphAxisV575(series);
+  const left=Math.min(51,Math.max(32,...axis.ticks.map(n=>yearTurnoverGraphTickV575(n).length*6+10)));
+  const slot=(right-left)/12,scale=value=>bottom-(value-axis.min)/(axis.max-axis.min)*(bottom-top),zero=scale(0);
+  const points=series.map((r,i)=>({...r,x:left+slot*(i+.5),y:r.total===null?null:scale(r.total)}));
+  const {high,low}=yearTurnoverGraphExtremesV575(series);
+  const pHigh=high&&points.find(r=>r.month===high.month),pLow=low&&points.find(r=>r.month===low.month);
+  const labels=[];
+  const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+  const overlaps=(a,b)=>a.x<b.x+b.w+3&&a.x+a.w+3>b.x&&a.y<b.y+b.h+3&&a.y+a.h+3>b.y;
+  function label(point,title,color,bg,preferBelow=false){
+    const value=money(point.total),lw=Math.min(w-8,Math.max(82,value.length*7.2+14,title.length*12+12)),lh=32;
+    const preferredX=clamp(point.x-lw/2,4,w-lw-4);
+    const preferredY=clamp(point.y-lh-8,3,bottom-lh);
+    const belowY=point.y+8;
+    const above=[preferredX,preferredY],below=[preferredX,clamp(belowY,3,bottom-lh)];
+    const candidates=[
+      ...(preferBelow&&belowY<=bottom-lh?[below,above]:[above,below]),
+      ...labels.flatMap(other=>[[clamp(other.x-lw-6,4,w-lw-4),preferredY],[clamp(other.x+other.w+6,4,w-lw-4),preferredY],[preferredX,clamp(other.y+other.h+6,3,bottom-lh)],[preferredX,clamp(other.y-lh-6,3,bottom-lh)]])
+    ];
+    const box=candidates.map(([x,y])=>({x,y,w:lw,h:lh})).find(b=>!labels.some(a=>overlaps(a,b)))||{x:preferredX,y:clamp(bottom-lh,3,bottom-lh),w:lw,h:lh};
+    return {...box,point,title,value,color,bg,font:Math.min(12,(lw-10)/Math.max(1,value.length*.62))};
+  }
+  if(pHigh&&pLow){
+    if(pHigh.total===pLow.total)labels.push(label(pHigh,"最高 / 最低","#166534","#edf6ee"));
+    else {labels.push(label(pHigh,"最高","#166534","#edf6ee"));labels.push(label(pLow,"最低","#b00000","#fff1f1",true));}
+  }
+  return {w,h,top,bottom,left,right,slot,axis,zero,points,labels,high,low};
+}
+function yearTurnoverGraphSvgV575(series,width,selected){
+  const g=yearTurnoverGraphGeometryV575(series,width),{w,h,top,bottom,left,right,slot,axis,zero,points,labels,high,low}=g;
+  const y=value=>bottom-(value-axis.min)/(axis.max-axis.min)*(bottom-top);
+  let svg=`<svg class="year-graph-svg-v575" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="全年每月营业额柱状图及趋势线，点击月份查看详情">`;
+  svg+=`<text x="5" y="13" class="year-graph-axis-v575">RM</text>`;
+  for(const t of axis.ticks){
+    svg+=`<line x1="${left}" y1="${y(t)}" x2="${right}" y2="${y(t)}" stroke="${t===0?"#adb9ad":"#e3e9e3"}" stroke-dasharray="${t===0?"0":"3 3"}"/><text x="${left-5}" y="${y(t)+3.5}" text-anchor="end" class="year-graph-axis-v575">${yearTurnoverGraphTickV575(t)}</text>`;
+  }
+  const barWidth=Math.max(3,Math.min(21,slot*.62));
+  for(const p of points){
+    if(p.month===selected&&p.total!==null)svg+=`<rect x="${p.x-slot/2+1}" y="${top}" width="${Math.max(1,slot-2)}" height="${bottom-top}" rx="3" fill="#e7f2e8"/>`;
+    if(p.total!==null){
+      const fill=p.total===high?.total?"#166534":p.total===low?.total?"#dc7979":"#a6c7ac";
+      svg+=`<rect x="${p.x-barWidth/2}" y="${Math.min(zero,p.y)}" width="${barWidth}" height="${Math.abs(p.y-zero)}" rx="1.5" fill="${fill}"/>`;
+    }
+    svg+=`<text x="${p.x}" y="${bottom+18}" text-anchor="middle" class="year-graph-month-v575${p.future?" year-graph-future-v575":""}">${p.number}</text>`;
+    if(p.current)svg+=`<text x="${Math.max(16,Math.min(w-22,p.x))}" y="${bottom+36}" text-anchor="middle" class="year-graph-axis-v575 year-graph-incomplete-v575">未结束</text>`;
+  }
+  // No synthetic line points for future months.
+  const actual=points.filter(p=>p.total!==null);
+  if(actual.length>1)svg+=`<polyline points="${actual.map(p=>p.x+","+p.y).join(" ")}" fill="none" stroke="#b00000" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  for(const p of actual)svg+=`<circle cx="${p.x}" cy="${p.y}" r="${p.month===selected?4.2:2.9}" fill="#b00000" stroke="#fff" stroke-width=".8"/>`;
+  // Exact amounts appear only at max/min in the SVG, never duplicate cards.
+  for(const b of labels){
+    const px=Math.max(b.x+4,Math.min(b.x+b.w-4,b.point.x)),py=b.point.y<b.y?b.y:b.point.y>b.y+b.h?b.y+b.h:b.point.y;
+    svg+=`<line x1="${b.point.x}" y1="${b.point.y}" x2="${px}" y2="${py}" stroke="${b.color}" stroke-width="1"/><rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="4" fill="${b.bg}" stroke="${b.color}" stroke-opacity=".25"/><text x="${b.x+b.w/2}" y="${b.y+12}" text-anchor="middle" font-size="10" fill="${b.color}">${b.title}</text><text x="${b.x+b.w/2}" y="${b.y+25}" text-anchor="middle" font-size="${b.font}" font-weight="900" fill="${b.color}">${b.value}</text>`;
+  }
+  // Last layer is one full-height hit target per month (mouse/touch/keyboard).
+  for(const p of actual)svg+=`<g role="button" tabindex="0" class="year-graph-hit-v575" data-year-graph-month="${p.month}" aria-pressed="${p.month===selected}" aria-label="${p.number}月 RM${money(p.total)}${p.current?"，未结束":""}"><rect x="${p.x-slot/2}" y="3" width="${slot}" height="${bottom+21}" fill="transparent"/></g>`;
+  return svg+"</svg>";
+}
+function yearTurnoverGraphDetailV575(series,selected,today,priorDecember=null){
+  const i=series.findIndex(item=>item.month===selected&&item.total!==null);
+  if(i<0)return "";
+  const item=series[i],previous=i>0?series[i-1]:priorDecember;
+  let change="上年12月资料未完整载入，暂无环比",cls="neutral";
+  if(previous&&previous.total!==null){
+    if(previous.total<=0)change="上月营业额 ≤ 0，无法计算环比";
+    else{
+      const percent=(item.total-previous.total)/previous.total*100;
+      const rounded=Math.round(percent*100)/100;
+      cls=rounded>0?"up":rounded<0?"down":"neutral";
+      change=`较上月 ${rounded>0?"▲ +":rounded<0?"▼ ":""}${money(rounded)}%`;
+    }
+  }
+  const status=item.current?` · 截至${Number(today.slice(8,10))}日（未结束）`:"";
+  return `<div class="year-graph-selected-v575" role="status"><div class="year-graph-selected-row-v575"><span>${item.number}月${status}</span><strong>RM${money(item.total)}</strong></div><div class="year-graph-change-v575 ${cls}">${change}</div></div>`;
+}
+// Explicit computer-only chart; recognise phone/tablet even in landscape or desktop-UA mode.
+function isYearTurnoverGraphMobileV575(){
+  const nav=window.navigator||{},ua=String(nav.userAgent||"");
+  if(nav.userAgentData?.mobile===true||/iPhone|iPad|iPod|Android|Windows Phone|Mobile|Tablet/i.test(ua))return true;
+  if(/Macintosh|MacIntel/i.test(ua+" "+String(nav.platform||""))&&Number(nav.maxTouchPoints||0)>1)return true;
+  return Number(nav.maxTouchPoints||0)>0&&!!window.matchMedia?.("(pointer: coarse)")?.matches&&!!window.matchMedia?.("(max-width: 900px)")?.matches;
+}
+function closeYearTurnoverGraphV575(){
+  yearTurnoverGraphOpenV575=false;
+  yearTurnoverGraphYearV575="";yearTurnoverGraphSelectedV575="";yearTurnoverGraphRequestedV575="";yearTurnoverGraphRenderKeyV575="";
+  const panel=document.getElementById("yearTurnoverGraphV575"),btn=document.getElementById("yearTurnoverGraphBtnV575");
+  if(panel){panel.classList.add("hidden");panel.innerHTML="";}
+  if(btn){btn.classList.remove("active");btn.setAttribute("aria-expanded","false");}
+}
+function renderYearTurnoverGraphV575(){
+  if(!yearTurnoverGraphOpenV575)return;
+  const panel=document.getElementById("yearTurnoverGraphV575"),btn=document.getElementById("yearTurnoverGraphBtnV575");
+  if(!panel)return;
+  panel.classList.remove("hidden");
+  if(btn){btn.classList.add("active");btn.setAttribute("aria-expanded","true");}
+  // Always gate BEFORE reading year state, building a summary or scheduling any cloud request.
+  if(isYearTurnoverGraphMobileV575()){
+    if(yearTurnoverGraphRenderKeyV575!=="mobile"){
+      yearTurnoverGraphRenderKeyV575="mobile";yearTurnoverGraphYearV575="";yearTurnoverGraphSelectedV575="";yearTurnoverGraphRequestedV575="";
+      panel.innerHTML='<div class="year-graph-mobile-v575" role="status">图表仅在电脑端显示</div>';
+    }
+    return;
+  }
+  const year=String(selectedYear()||""),today=todayISO();
+  if(yearTurnoverGraphYearV575!==year){
+    yearTurnoverGraphYearV575=year;yearTurnoverGraphSelectedV575="";yearTurnoverGraphRequestedV575="";yearTurnoverGraphRenderKeyV575="";
+  }
+  if(!/^\d{4}$/.test(year)){panel.innerHTML='<div class="top3-empty">请选择有效年份</div>';return}
+  // Reuse the exact Home annual snapshot; never treat a partial year as zeros.
+  const state=typeof window.getYearDataStateV528==="function"?window.getYearDataStateV528(year):{complete:true,current:true,loading:false,error:null};
+  if(!state.current&&yearTurnoverGraphRequestedV575!==year&&typeof loadYearInBackground==="function"){
+    yearTurnoverGraphRequestedV575=year;
+    if(!state.loading)Promise.resolve().then(()=>{
+      if(yearTurnoverGraphOpenV575&&!isYearTurnoverGraphMobileV575()&&String(selectedYear())===year)return loadYearInBackground(year);
+    }).catch(()=>{}).finally(()=>{if(yearTurnoverGraphOpenV575&&String(selectedYear())===year)renderYearTurnoverGraphV575();});
+  }
+  if(!state.complete){
+    const key="pending:"+year+":"+Boolean(state.loading)+":"+Boolean(state.error);
+    if(key!==yearTurnoverGraphRenderKeyV575){yearTurnoverGraphRenderKeyV575=key;panel.innerHTML=`<div class="top3-empty" role="status">${state.error?"年度资料读取失败 · 收起后重开重试":"正在读取完整年度资料…"}</div>`;}
+    return;
+  }
+  const summary=buildMonthlySummary(),series=yearTurnoverGraphRowsV575(summary,year,today);
+  const previousYear=String(Number(year)-1).padStart(4,"0");
+  const previousComplete=yearTurnoverGraphSelectedV575===year+"-01"&&typeof window.getYearDataStateV528==="function"&&window.getYearDataStateV528(previousYear).complete;
+  const priorDecember=previousComplete?yearTurnoverGraphRowsV575(summary,previousYear,today)[11]:null;
+  const width=Math.max(180,Math.floor(panel.clientWidth||316)-16);
+  const key=JSON.stringify([year,today,width,yearTurnoverGraphSelectedV575,series.map(r=>r.total),priorDecember?.total??null]);
+  if(key===yearTurnoverGraphRenderKeyV575)return;
+  yearTurnoverGraphRenderKeyV575=key;
+  panel.innerHTML=`<div class="year-graph-title-v575">${year} 全年营业额</div>`+yearTurnoverGraphSvgV575(series,width,yearTurnoverGraphSelectedV575)+yearTurnoverGraphDetailV575(series,yearTurnoverGraphSelectedV575,today,priorDecember);
+}
+function toggleYearTurnoverGraphV575(){
+  if(yearTurnoverGraphOpenV575){closeYearTurnoverGraphV575();return}
+  yearTurnoverGraphOpenV575=true;
+  renderYearTurnoverGraphV575();
+}
+function chooseYearTurnoverGraphMonthV575(event,keyboard=false){
+  const target=event.target.closest?.("[data-year-graph-month]");
+  if(!yearTurnoverGraphOpenV575||isYearTurnoverGraphMobileV575()||!target)return;
+  if(keyboard&&event.key!=="Enter"&&event.key!==" ")return;
+  event.preventDefault();event.stopPropagation();
+  const month=String(target.getAttribute("data-year-graph-month")||"");
+  if(!/^\d{4}-\d{2}$/.test(month)||month.slice(0,4)!==String(selectedYear())||month>todayISO().slice(0,7))return;
+  yearTurnoverGraphSelectedV575=yearTurnoverGraphSelectedV575===month?"":month;
+  renderYearTurnoverGraphV575();
+  if(keyboard)document.getElementById("yearTurnoverGraphV575")?.querySelector(`[data-year-graph-month="${month}"]`)?.focus({preventScroll:true});
+}
+window.addEventListener("resize",()=>{if(yearTurnoverGraphOpenV575)renderYearTurnoverGraphV575()},{passive:true});
+
+
 // V57.2: use the selected month and calendar days, never sales-record days.
 function monthGrandCalendarDaysV572(month,today){
   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month||''))||!/^\d{4}-\d{2}-\d{2}$/.test(String(today||'')))return 0;
@@ -5375,6 +5560,7 @@ function refreshMonthGrandCalendarDayV572(){
   if(metrics.dataset.month===month&&metrics.dataset.today===today){scheduleAverageDayCheckV573();return;}
   renderMonthGrandMetricsV572(totalBy('daily','balakong','month')+totalBy('daily','belimbing','month')+totalBy('fair','','month')+totalBy('live','','month'),month,today);
   renderAverageDayTop5V573();
+  renderYearTurnoverGraphV575();
 }
 function renderDashboard(){
   const bm=totalBy("daily","balakong","month"),blm=totalBy("daily","belimbing","month"),fm=totalBy("fair","","month"),lm=totalBy("live","","month");
@@ -5409,6 +5595,7 @@ function renderDashboard(){
   }
   renderAllYearBreakdownsV224();
   renderYearGrandTop5V553();
+  renderYearTurnoverGraphV575();
   renderTodayCompanyStatus();
   renderBusinessTop3();
 }
@@ -6026,7 +6213,7 @@ function renderBackupRestoreStatusV234(state=getBackupRestoreStateV234()){
 function getBackupPayload(){
   return{
     system:"Lover Legend Sales System",
-    version:"5740",
+    version:"5750",
     createdAt:new Date().toISOString(),
     rows:dedupeRows(rows),
     commissionSettings:getCommissionSettings(),
@@ -6070,7 +6257,7 @@ async function backupAllData(){
     payload.backupIncludes={sales:true,fair:true,live:true,commission:true,closedMonths:true,commissionSnapshots:true,productLinks:true,salesChangeLogs:true,fairSessions:true,profitData:true,remarks:true,averageCost:true,minimumPrice:true,deliveryAndExtraFees:true,turnoverEntries:true};
     setBackupRestoreStateV234({type:"backup",status:"running",message:"正在生成 Backup 文件..."});
     const stamp=new Date().toISOString().replace(/[:T]/g,"-").slice(0,19);
-    const runtimeVersionV531=String(document.querySelector('.brand-title small')?.textContent||'V57.4').trim().replace(/[^A-Za-z0-9._-]/g,'_');
+    const runtimeVersionV531=String(document.querySelector('.brand-title small')?.textContent||'V57.5').trim().replace(/[^A-Za-z0-9._-]/g,'_');
     downloadFile(`Lover_Legend_Sales_${runtimeVersionV531}_Backup_${stamp}.json`,JSON.stringify(payload,null,2),"application/json;charset=utf-8");
     setBackupRestoreStateV234({type:"backup",status:"success",message:`Backup 完成：营业记录 ${payload.rows.length} 笔，销售卡 ${payload.productLinks.length} 笔，新增/修改历史 ${payload.salesChangeLogs.length} 笔。`});
     setSystemStoredAtV442(SYSTEM_BACKUP_AT_KEY_V442);
@@ -9946,12 +10133,12 @@ async function runSystemHealthCheckV442(userTriggered=false){
     if(/^\d{4}$/.test(year))loadYearInBackground(year).catch(()=>{});
   }
   try{
-    const data=await jsonp({action:'healthV443',clientVersion:'5740'},{timeoutMs:15000});
+    const data=await jsonp({action:'healthV443',clientVersion:'5750'},{timeoutMs:15000});
     if(!data?.ok)throw new Error(data?.message||'系统检查失败');
     const issues=[];
-    if(String(data.apiVersion||'')!=='5740')issues.push(`Frontend / API 版本不一致（Frontend 5740 / API ${data.apiVersion||'未知'}）`);
+    if(String(data.apiVersion||'')!=='5750')issues.push(`Frontend / API 版本不一致（Frontend 5750 / API ${data.apiVersion||'未知'}）`);
     (Array.isArray(data.issues)?data.issues:[]).forEach(x=>issues.push(String(x)));
-    const severe=Boolean(data.severe)||!data.sheetConnected||String(data.apiVersion||'')!=='5740';
+    const severe=Boolean(data.severe)||!data.sheetConnected||String(data.apiVersion||'')!=='5750';
     systemHealthStateV442={level:severe?'error':issues.length?'warning':'normal',issues,checked:true,data,expanded:false};
     renderSystemInformationV442(data);renderSystemHealthV442();
   }catch(e){

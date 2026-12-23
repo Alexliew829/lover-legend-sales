@@ -3062,3 +3062,26 @@ html.keyboard-open-v560 .sales-draft-return-v429{display:none!important}
   }
 }
 #page-home .month-grand-average-v572 .amount{color:#166534}
+
+/* V57.5 Home annual turnover graph, scoped to its own full-width disclosure. */
+#page-home .year-graph-wrap-v575{grid-column:1/-1;width:100%;min-width:0;margin-top:0}
+#page-home .year-graph-wrap-v575 .year-graph-btn-v575{width:100%;margin-top:0;background:#f1f7f1;color:#166534;border-color:#b7d0bc}
+#page-home .year-graph-wrap-v575 .year-graph-btn-v575.active{background:#166534;color:white;border-color:#166534}
+#page-home .year-graph-panel-v575{box-sizing:border-box;width:100%;min-width:0;max-width:100%;overflow:hidden;background:#fff;border-color:#cfded1;padding:8px}
+#page-home .year-graph-title-v575{font-weight:900;color:#222;text-align:center;font-size:16px;margin:3px 0 0}
+#page-home .year-graph-svg-v575{width:100%;max-width:100%;height:auto;display:block;font-family:Arial,"Microsoft YaHei",sans-serif;overflow:hidden}
+#page-home .year-graph-axis-v575{font-size:10px;fill:#666}
+#page-home .year-graph-month-v575{font-size:11px;fill:#444;font-weight:700}
+#page-home .year-graph-future-v575{fill:#abb2ab;font-weight:400}
+#page-home .year-graph-incomplete-v575{font-size:9px;fill:#82600b}
+#page-home .year-graph-hit-v575{cursor:pointer;touch-action:manipulation;outline:none}
+#page-home .year-graph-hit-v575:focus-visible rect{stroke:#166534;stroke-width:1;stroke-dasharray:3 2}
+#page-home .year-graph-selected-v575{background:#f4f8f3;border:1px solid #d3e4d3;border-radius:8px;padding:8px;margin-top:3px;min-width:0}
+#page-home .year-graph-selected-row-v575{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 8px;color:#333;font-size:13px;font-weight:800}
+#page-home .year-graph-selected-row-v575 strong{color:#b00000;font-size:16px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#page-home .year-graph-change-v575{font-size:12px;font-weight:800;margin-top:4px;color:#666}
+#page-home .year-graph-change-v575.up{color:#166534}
+#page-home .year-graph-change-v575.down{color:#b00000}
+@media(max-width:360px){#page-home .year-graph-panel-v575{padding:8px}#page-home .year-graph-title-v575{font-size:15px}#page-home .year-graph-selected-row-v575 strong{font-size:15px}}
+
+#page-home .year-graph-mobile-v575{text-align:center;color:#666;font-size:14px;font-weight:700;padding:9px 3px;line-height:1.45}

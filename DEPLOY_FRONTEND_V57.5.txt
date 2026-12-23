@@ -1,0 +1,8 @@
+Lover Legend Sales V57.5 Frontend
+1. 先完成 Apps Script Code.gs 更新及原 Web App 重新部署。
+2. GitHub Pages 覆盖 index.html、style.css、js/app.js、js/update.js、sw.js、manifest.json、version.json。
+3. CHANGELOG.txt 可一并替换；js/sheet.js 及其余文件无需替换。
+4. 刷新确保新版 Service Worker 接管，不要清除网站数据。
+5. More / 系统健康检查 Frontend 5750 / API 5750。
+6. 电脑 Home 年度区打开「全年营业额 Graph」，核对12个月、最高最低、点击月份、切年及切页自动收起。
+7. 手机/平板默认仅显示按钮，点击才出现「图表仅在电脑端显示」；再点击或切页收起。
