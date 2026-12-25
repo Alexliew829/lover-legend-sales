@@ -1,0 +1,6 @@
+Lover Legend Sales V57.7 Frontend
+1. 更新 Apps Script Code.gs 版本并重新部署。
+2. GitHub 覆盖 index.html、style.css、js/app.js、js/update.js、sw.js、manifest.json、version.json。CHANGELOG.txt 可选。
+3. 其余文件无需替换，不清除网站数据。
+4. 验证 Sales、Fair、Live 各销售卡搜索显示库存，字体不变；无库存/未知/缓存分别正确。
+5. 健康检查 Frontend 5770 / API 5770。

@@ -1175,6 +1175,12 @@ button{border:none;background:#111;color:#fff;font-weight:900;margin-top:10px;cu
 .product-link-search-results{max-height:360px}
 .product-link-search-option{padding:10px 12px}
 .product-link-search-line1{font-size:14px;font-weight:700;color:#222;line-height:1.45}
+/* V57.7: same font/weight as product details, no box or extra row. */
+.product-link-search-stock-v577{font:inherit;white-space:nowrap}
+.product-link-search-stock-v577.stock-available-v577{color:#166534}
+.product-link-search-stock-v577.stock-low-v577{color:#a16b00}
+.product-link-search-stock-v577.stock-empty-v577{color:#b40000}
+.product-link-search-stock-v577.stock-unknown-v577{color:#666}
 .product-link-search-line2{font-size:12px;color:#666;line-height:1.4;margin-top:3px}
 .product-link-search-empty{padding:12px;color:#666;font-size:13px;background:#fff}
 .product-link-search-empty.error{color:#b40000}
