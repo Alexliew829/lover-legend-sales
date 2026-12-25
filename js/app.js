@@ -1764,7 +1764,7 @@ async function saveFairSales(){const fairLocationValue=String(document.getElemen
   }
 }
 const ACTIVE_MONTH_STORAGE_KEY="lover_sales_active_month_v82";
-let systemState={currentMonth:monthISO(),closedMonths:[],closedYears:[],commissionSnapshots:{},dataVersion:"5760",restoreGeneration:0};
+let systemState={currentMonth:monthISO(),closedMonths:[],closedYears:[],commissionSnapshots:{},dataVersion:"5770",restoreGeneration:0};
 function saveActiveMonth(month){if(/^\d{4}-\d{2}$/.test(String(month||"")))localStorage.setItem(ACTIVE_MONTH_STORAGE_KEY,String(month))}
 function ensureWritableSelection(){return true}
 function updateReadOnlyMode(){
@@ -1781,7 +1781,7 @@ function sanitizeClosedMonthsClientV197(months,currentMonth){
   return [...new Set((Array.isArray(months)?months:[]).map(m=>String(m||"")).filter(m=>/^\d{4}-\d{2}$/.test(m)))]
     .filter(m=>m<current||(m===current&&isCurrentLastDay)).sort();
 }
-function applySystemState(state){if(state){systemState.currentMonth=state.currentMonth||monthISO();systemState.closedMonths=sanitizeClosedMonthsClientV197(state.closedMonths,systemState.currentMonth);systemState.closedYears=Array.isArray(state.closedYears)?state.closedYears.map(String):[];systemState.commissionSnapshots=state.commissionSnapshots||{};systemState.dataVersion=state.dataVersion||"5760";systemState.restoreGeneration=Math.max(0,Number(state.restoreGeneration||0));if(typeof applyRestoreGenerationV347==='function')applyRestoreGenerationV347(systemState.restoreGeneration)}updateReadOnlyMode()}
+function applySystemState(state){if(state){systemState.currentMonth=state.currentMonth||monthISO();systemState.closedMonths=sanitizeClosedMonthsClientV197(state.closedMonths,systemState.currentMonth);systemState.closedYears=Array.isArray(state.closedYears)?state.closedYears.map(String):[];systemState.commissionSnapshots=state.commissionSnapshots||{};systemState.dataVersion=state.dataVersion||"5770";systemState.restoreGeneration=Math.max(0,Number(state.restoreGeneration||0));if(typeof applyRestoreGenerationV347==='function')applyRestoreGenerationV347(systemState.restoreGeneration)}updateReadOnlyMode()}
 async function monthClose(){
   const m=selectedMonth();
   if(m!==systemState.currentMonth){alert("只能结算系统当前月份："+systemState.currentMonth);return}
@@ -3170,6 +3170,15 @@ function parseCloudNumberV214(value){
   const number=Number(normalized);
   return Number.isFinite(number)?number:0;
 }
+// V57.7: an absent/invalid stock value is not evidence of zero stock.
+function readImportStockCountV577(value){
+  if(typeof value==="string"){
+    const text=value.trim();
+    if(!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.0+)?$/.test(text))return null;
+    value=Number(text.replace(/,/g,""));
+  }
+  return typeof value==="number"&&Number.isSafeInteger(value)?(value===0?0:value):null;
+}
 function normalizePercentValueV214(value){
   const n=parseCloudNumberV214(value);
   if(!Number.isFinite(n)||n<=0)return 0;
@@ -3290,6 +3299,8 @@ function buildCloudImportProductRecordsV214(data){
       averageCost:parseCloudNumberV214(product?.averageCost??source?.averageCostRM??source?.unitCost),
       minimumPrice:parseCloudNumberV214(product?.minimumPrice??source?.minimumPrice??0),
       stock:product?.stock===undefined||product?.stock===null?null:parseCloudNumberV214(product.stock),
+      // Display-only normalization: keep the original stock field for the existing save guard.
+      stockDisplayV577:readImportStockCountV577(product?.stock),
       // V56.9: Import remains the single source of truth for current local pot/misc and local freight/rack.
       // The Import API already returns settings in the same full pull, so this adds no extra request.
       importPotFee:parseCloudNumberV214(data?.settings?.vndPotFeesV508?.products?.[String(product?.id||source?.productId||"").trim().toUpperCase()]??0),
@@ -3307,6 +3318,46 @@ function buildCloudImportProductRecordsV214(data){
 
 const IMPORT_PRODUCTS_CACHE_KEY_V224="lover_import_products_cache_v569";
 const IMPORT_PRODUCTS_CACHE_MAX_AGE_V224=6*60*60*1000;
+// Search uses existing Import data immediately; background checks are shared
+// and only run when an active search needs a fresher snapshot.
+const IMPORT_SEARCH_STOCK_FRESH_MS_V577=30000;
+const IMPORT_SEARCH_STOCK_RETRY_MS_V577=15000;
+let importProductsCheckedAtV577=0,importProductsSearchLastAttemptV577=0;
+function importStockSnapshotFreshV577(){
+  return importProductsCheckedAtV577>0&&Date.now()-importProductsCheckedAtV577<IMPORT_SEARCH_STOCK_FRESH_MS_V577;
+}
+function importSearchStockRefreshV577(){
+  if(importStockSnapshotFreshV577())return null;
+  if(importProductsPromiseV214)return importProductsPromiseV214;
+  if(importProductsFreshPromiseV400)return importProductsFreshPromiseV400;
+  const now=Date.now();
+  if(importProductsSearchLastAttemptV577&&now-importProductsSearchLastAttemptV577<IMPORT_SEARCH_STOCK_RETRY_MS_V577)return null;
+  importProductsSearchLastAttemptV577=now;
+  return loadImportProductsV214(true);
+}
+function importSearchDisplayStockV577(record){
+  if(!record)return null;
+  if(Object.prototype.hasOwnProperty.call(record,"stockDisplayV577"))return readImportStockCountV577(record.stockDisplayV577);
+  // Older caches may have normalized a missing stock to 0; never certify that zero.
+  const legacy=readImportStockCountV577(record.stock);
+  return legacy===0?null:legacy;
+}
+function setImportSearchStockTextV577(element,record,fresh){
+  const stock=importSearchDisplayStockV577(record);
+  element.className="product-link-search-stock-v577";
+  if(stock===null){
+    element.classList.add("stock-unknown-v577");
+    element.textContent="库存未知";
+  }else{
+    element.classList.add(!fresh?"stock-unknown-v577":stock<=0?"stock-empty-v577":stock<=2?"stock-low-v577":"stock-available-v577");
+    element.textContent=`库存 ${stock.toLocaleString("en-MY")} 棵${fresh?"":"（缓存）"}`;
+  }
+}
+function importSearchStockKeyV577(record){
+  // The master Products ID identifies stock across different import batches.
+  // Never fuzzy-match stock to another product or interpret a missing ID as zero.
+  return String(record?.productId||"").trim().toUpperCase();
+}
 
 function readImportProductsCacheV224(){
   try{
@@ -3316,6 +3367,7 @@ function readImportProductsCacheV224(){
   }catch(e){ return []; }
 }
 function saveImportProductsCacheV224(records){
+  importProductsCheckedAtV577=Date.now();
   try{
     localStorage.setItem(IMPORT_PRODUCTS_CACHE_KEY_V224,JSON.stringify({
       savedAt:Date.now(),records:Array.isArray(records)?records:[]
@@ -3351,28 +3403,13 @@ async function loadImportProductsV214(force=false){
   hydrateImportProductsCacheV224();
   if(importProductsV214.length&&!force)return importProductsV214;
   if(importProductsPromiseV214)return importProductsPromiseV214;
-  importProductsPromiseV214=(async()=>{
-    const response=await fetch(IMPORT_SYSTEM_CLOUD_URL_V214,{
-      method:"POST",
-      headers:{"Content-Type":"text/plain;charset=utf-8"},
-      body:JSON.stringify({action:"pull",knownRevision:0,hasLocalData:false,forceFull:true}),
-      cache:"no-store"
-    });
-    if(!response.ok)throw new Error(`HTTP ${response.status}`);
-    const data=await response.json();
-    if(!data?.ok||!Array.isArray(data.products)||!Array.isArray(data.imports)||!Array.isArray(data.batches)){
-      throw new Error(data?.error||"进口系统资料不完整");
-    }
-    importProductsV214=buildCloudImportProductRecordsV214(data);
-    saveImportProductsCacheV224(importProductsV214);
-    return importProductsV214;
-  })().finally(()=>{importProductsPromiseV214=null;});
+  importProductsPromiseV214=fetchImportProductsFreshV395(12000).finally(()=>{importProductsPromiseV214=null;});
   return importProductsPromiseV214;
 }
 
 function prefetchImportProductsV224(){
   hydrateImportProductsCacheV224();
-  const run=()=>loadImportProductsV214(true).catch(err=>console.warn("Import products prefetch skipped",err));
+  const run=()=>{if(!importStockSnapshotFreshV577())loadImportProductsV214(true).catch(err=>console.warn("Import products prefetch skipped",err));};
   if("requestIdleCallback" in window)requestIdleCallback(run,{timeout:2500});
   else setTimeout(run,800);
 }
@@ -3517,7 +3554,8 @@ function setupImportProductSearchV214(item,nameInput,resultsBox,closeButton){
     open();
 
     try{
-      const products=await loadImportProductsV214();
+      await loadImportProductsV214();
+      const products=importProductsV214;
 
       // A newer keystroke/render already started. Never let an older async result
       // change the visible state of the current dropdown.
@@ -3538,6 +3576,9 @@ function setupImportProductSearchV214(item,nameInput,resultsBox,closeButton){
         return importProductSearchMatchesV510(record,searchable,keyword);
       }).slice(0,30);
 
+      const stockRefresh=importSearchStockRefreshV577();
+      const stockFresh=importStockSnapshotFreshV577();
+      const stockBindings=[];
       resultsBox.innerHTML="";
       if(!matches.length){
         const empty=document.createElement("div");
@@ -3545,6 +3586,8 @@ function setupImportProductSearchV214(item,nameInput,resultsBox,closeButton){
         empty.textContent="没有符合的进口产品；可继续手动输入产品名称";
         resultsBox.appendChild(empty);
         open();
+        // New products can appear while the old cache was being searched.
+        if(stockRefresh)stockRefresh.then(()=>{if(seq===renderSeq&&searchOpen&&item.isConnected)render();}).catch(()=>{});
         return;
       }
 
@@ -3555,10 +3598,17 @@ function setupImportProductSearchV214(item,nameInput,resultsBox,closeButton){
 
         const line1=document.createElement("div");
         line1.className="product-link-search-line1";
-        line1.textContent=
-          `${record.productName} · ${String(record.productId||"")} · 原购买单价 ${String(record.currency||"").toUpperCase()} ${formatOriginalUnitPriceV214(record.unitPrice)}`+
-          ` · 内地杂费 ${formatPercentV214(record.inlandMiscPercent)}%`+
-          ` · 平均成本 RM ${formatAmount(Number(record.averageCost||0))}`;
+        const stockSpan=document.createElement("span");
+        setImportSearchStockTextV577(stockSpan,record,stockFresh);
+        const binding={element:stockSpan,record,stock:record.stock};
+        stockBindings.push(binding);
+        line1.append(
+          document.createTextNode(`${record.productName} · ${String(record.productId||"")} · `),
+          stockSpan,
+          document.createTextNode(` · 原购买单价 ${String(record.currency||"").toUpperCase()} ${formatOriginalUnitPriceV214(record.unitPrice)}`+
+            ` · 内地杂费 ${formatPercentV214(record.inlandMiscPercent)}%`+
+            ` · 平均成本 RM ${formatAmount(Number(record.averageCost||0))}`)
+        );
 
         const line2=document.createElement("div");
         line2.className="product-link-search-line2";
@@ -3576,7 +3626,7 @@ function setupImportProductSearchV214(item,nameInput,resultsBox,closeButton){
             e.preventDefault();
             e.stopPropagation();
           }
-          applyImportRecordToProductCardV214(item,nameInput,record);
+          applyImportRecordToProductCardV214(item,nameInput,{...record,stock:binding.stock});
           close();
         };
         row.addEventListener("touchstart",e=>{
@@ -3612,6 +3662,19 @@ function setupImportProductSearchV214(item,nameInput,resultsBox,closeButton){
       });
 
       open();
+      if(stockRefresh)stockRefresh.then(()=>{
+        if(seq!==renderSeq||!searchOpen||!item.isConnected)return;
+        const byId=new Map();
+        for(const record of importProductsV214){
+          const key=importSearchStockKeyV577(record);
+          if(key)byId.set(key,record);
+        }
+        for(const binding of stockBindings){
+          const fresh=byId.get(importSearchStockKeyV577(binding.record));
+          binding.stock=fresh?.stock??null;
+          setImportSearchStockTextV577(binding.element,fresh,true);
+        }
+      }).catch(()=>{/* Keep the last cached quantity explicitly marked as cached. */});
     }catch(err){
       if(seq!==renderSeq||!searchOpen)return;
       resultsBox.innerHTML="";
@@ -6231,7 +6294,7 @@ function renderBackupRestoreStatusV234(state=getBackupRestoreStateV234()){
 function getBackupPayload(){
   return{
     system:"Lover Legend Sales System",
-    version:"5760",
+    version:"5770",
     createdAt:new Date().toISOString(),
     rows:dedupeRows(rows),
     commissionSettings:getCommissionSettings(),
@@ -6275,7 +6338,7 @@ async function backupAllData(){
     payload.backupIncludes={sales:true,fair:true,live:true,commission:true,closedMonths:true,commissionSnapshots:true,productLinks:true,salesChangeLogs:true,fairSessions:true,profitData:true,remarks:true,averageCost:true,minimumPrice:true,deliveryAndExtraFees:true,turnoverEntries:true};
     setBackupRestoreStateV234({type:"backup",status:"running",message:"正在生成 Backup 文件..."});
     const stamp=new Date().toISOString().replace(/[:T]/g,"-").slice(0,19);
-    const runtimeVersionV531=String(document.querySelector('.brand-title small')?.textContent||'V57.6').trim().replace(/[^A-Za-z0-9._-]/g,'_');
+    const runtimeVersionV531=String(document.querySelector('.brand-title small')?.textContent||'V57.7').trim().replace(/[^A-Za-z0-9._-]/g,'_');
     downloadFile(`Lover_Legend_Sales_${runtimeVersionV531}_Backup_${stamp}.json`,JSON.stringify(payload,null,2),"application/json;charset=utf-8");
     setBackupRestoreStateV234({type:"backup",status:"success",message:`Backup 完成：营业记录 ${payload.rows.length} 笔，销售卡 ${payload.productLinks.length} 笔，新增/修改历史 ${payload.salesChangeLogs.length} 笔。`});
     setSystemStoredAtV442(SYSTEM_BACKUP_AT_KEY_V442);
@@ -10151,12 +10214,12 @@ async function runSystemHealthCheckV442(userTriggered=false){
     if(/^\d{4}$/.test(year))loadYearInBackground(year).catch(()=>{});
   }
   try{
-    const data=await jsonp({action:'healthV443',clientVersion:'5760'},{timeoutMs:15000});
+    const data=await jsonp({action:'healthV443',clientVersion:'5770'},{timeoutMs:15000});
     if(!data?.ok)throw new Error(data?.message||'系统检查失败');
     const issues=[];
-    if(String(data.apiVersion||'')!=='5760')issues.push(`Frontend / API 版本不一致（Frontend 5760 / API ${data.apiVersion||'未知'}）`);
+    if(String(data.apiVersion||'')!=='5770')issues.push(`Frontend / API 版本不一致（Frontend 5770 / API ${data.apiVersion||'未知'}）`);
     (Array.isArray(data.issues)?data.issues:[]).forEach(x=>issues.push(String(x)));
-    const severe=Boolean(data.severe)||!data.sheetConnected||String(data.apiVersion||'')!=='5760';
+    const severe=Boolean(data.severe)||!data.sheetConnected||String(data.apiVersion||'')!=='5770';
     systemHealthStateV442={level:severe?'error':issues.length?'warning':'normal',issues,checked:true,data,expanded:false};
     renderSystemInformationV442(data);renderSystemHealthV442();
   }catch(e){
